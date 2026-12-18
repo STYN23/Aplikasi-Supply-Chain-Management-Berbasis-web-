@@ -9,7 +9,7 @@ if (!isset($_SESSION['role'])) {
 $nama_user = $_SESSION['nama'] ?? 'Pengguna';
 $role_user = $_SESSION['role'];
 
-require 'koneksi.php';
+require __DIR__ . '/koneksi.php';
 
 // Menghitung Total Barang & Stok
 $queryBarang = mysqli_query($koneksi, "SELECT COUNT(idBarang) AS jenis_barang, SUM(stok) AS total_stok FROM Barang");

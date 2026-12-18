@@ -1,5 +1,5 @@
 <?php
-require 'koneksi.php'; // Memanggil koneksi database
+require __DIR__ . '/koneksi.php'; // Memanggil koneksi database
 
 // Menangkap data dari formulir register
 $nama_lengkap = mysqli_real_escape_string($koneksi, $_POST['nama_lengkap']);

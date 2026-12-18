@@ -6,7 +6,7 @@ if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Staf Gudang' && $_SESSIO
     exit;
 }
 
-require 'koneksi.php';
+require __DIR__ . '/koneksi.php';
 
 // ==========================================
 // LOGIKA STAF GUDANG MENERIMA BARANG MASUK

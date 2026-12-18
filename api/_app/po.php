@@ -6,7 +6,7 @@ if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Marketing' && $_SESSION[
     exit;
 }
 
-require 'koneksi.php';
+require __DIR__ . '/koneksi.php';
 
 // =====================================================================
 // [AUTO-CREATE] BUAT TABEL NOTIFIKASI JIKA BELUM ADA DI DATABASE

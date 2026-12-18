@@ -6,7 +6,7 @@ if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Staf Keuangan' && $_SESS
     exit;
 }
 
-require 'koneksi.php';
+require __DIR__ . '/koneksi.php';
 $nama_user = $_SESSION['nama'] ?? 'Pengguna';
 $role_user = $_SESSION['role'];
 
@@ -24,10 +24,16 @@ if (isset($_POST['upload_bukti'])) {
     $nama_file = $_FILES['bukti_bayar']['name'];
     $tmp_file = $_FILES['bukti_bayar']['tmp_name'];
     
-    // Cek apakah folder uploads ada, jika tidak, otomatis buatkan foldernya
+    // Gunakan folder uploads lokal jika writable, fallback ke /tmp saat di Vercel serverless
     $dir_uploads = "uploads/";
-    if (!is_dir($dir_uploads)) {
-        mkdir($dir_uploads, 0777, true); 
+    if (!is_dir($dir_uploads) && is_writable('.')) {
+        mkdir($dir_uploads, 0777, true);
+    }
+    if (!is_writable($dir_uploads)) {
+        $dir_uploads = rtrim(sys_get_temp_dir(), '/\\') . '/uploads/';
+        if (!is_dir($dir_uploads)) {
+            mkdir($dir_uploads, 0777, true);
+        }
     }
     
     // Ubah nama file agar unik dan tidak tertimpa

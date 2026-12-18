@@ -5,7 +5,7 @@ if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Manajer' && $_SESSION['r
     exit;
 }
 
-require 'koneksi.php';
+require __DIR__ . '/koneksi.php';
 
 // ==========================================
 // LOGIKA MEMBUAT LAPORAN BARU

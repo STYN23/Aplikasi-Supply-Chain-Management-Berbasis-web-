@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'koneksi.php'; // Pastikan koneksi.php mengarah ke db_bromelia
+require __DIR__ . '/koneksi.php'; // Pastikan koneksi.php mengarah ke db_bromelia
 
 // Menangkap data dari form login dan mencegah SQL Injection dasar
 $user = mysqli_real_escape_string($koneksi, $_POST['username']);
