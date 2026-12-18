@@ -17,10 +17,10 @@ if (isset($_POST['terima_barang'])) {
     $jumlahPO = $_POST['jumlah'];
 
     // 1. Update penambahan stok fisik di tabel Barang (masuk ke data stok_barang.php)
-    $queryUpdateStok = "UPDATE Barang SET stok = stok + $jumlahPO WHERE idBarang = '$idBarang'";
+    $queryUpdateStok = "UPDATE barang SET stok = stok + $jumlahPO WHERE idBarang = '$idBarang'";
     
     // 2. Update status PO menjadi 'Selesai' (agar terkirim notifikasinya ke Staf Keuangan)
-    $queryUpdatePO = "UPDATE PurchaseOrder SET status = 'Selesai', status_po = 'Selesai' WHERE idPO = '$idPO'";
+    $queryUpdatePO = "UPDATE purchaseorder SET status = 'Selesai', status_po = 'Selesai' WHERE idPO = '$idPO'";
     
     if (mysqli_query($koneksi, $queryUpdateStok) && mysqli_query($koneksi, $queryUpdatePO)) {
         echo "<script>alert('Barang berhasil diterima! Stok otomatis bertambah di data stok barang dan notifikasi dikirim ke Keuangan.'); window.location='penerimaan_barang.php';</script>";
@@ -31,8 +31,8 @@ if (isset($_POST['terima_barang'])) {
 
 // Mengambil data Surat PO 
 // Mengambil po.* memastikan kolom bukti_bayar ikut terpanggil
-$query = "SELECT po.*, b.namaBarang FROM PurchaseOrder po 
-          LEFT JOIN Barang b ON po.idBarang = b.idBarang 
+$query = "SELECT po.*, b.namaBarang FROM purchaseorder po 
+          LEFT JOIN barang b ON po.idBarang = b.idBarang 
           ORDER BY po.idPO DESC";
 $result = mysqli_query($koneksi, $query);
 ?>

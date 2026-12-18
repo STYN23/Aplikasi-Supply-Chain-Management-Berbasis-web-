@@ -12,15 +12,15 @@ $query = "";
 // Menentukan tabel dan nama kolom yang tepat sesuai dengan Role (Jabatan) yang dipilih
 if ($role == 'Marketing') {
     // Memasukkan ke tabel Marketing
-    $query = "INSERT INTO Marketing (namaMarketing, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
+    $query = "INSERT INTO marketing (namaMarketing, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
     
 } elseif ($role == 'Staf Gudang') {
     // Memasukkan ke tabel StaffGudang
-    $query = "INSERT INTO StaffGudang (namaStaff, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
+    $query = "INSERT INTO staffgudang (namaStaff, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
     
 } elseif ($role == 'Manajer') {
     // Memasukkan ke tabel Manajer
-    $query = "INSERT INTO Manajer (namaManajer, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
+    $query = "INSERT INTO manajer (namaManajer, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
 }
 
 // Mengeksekusi Query

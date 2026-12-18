@@ -17,7 +17,7 @@ if (isset($_POST['buat_laporan'])) {
     
 
     // Menghapus idManajer dari query agar menyesuaikan dengan struktur database Anda
-    $queryInsert = "INSERT INTO Laporan (jenis, periodeAwal, periodeAkhir) 
+    $queryInsert = "INSERT INTO laporan (jenis, periodeAwal, periodeAkhir) 
                     VALUES ('$jenis', '$periodeAwal', '$periodeAkhir')";
     
     if (mysqli_query($koneksi, $queryInsert)) {
@@ -28,7 +28,7 @@ if (isset($_POST['buat_laporan'])) {
 }
 
 // Mengambil data riwayat laporan
-$query = "SELECT * FROM Laporan ORDER BY idLaporan DESC";
+$query = "SELECT * FROM laporan ORDER BY idLaporan DESC";
 $result = mysqli_query($koneksi, $query);
 ?>
 

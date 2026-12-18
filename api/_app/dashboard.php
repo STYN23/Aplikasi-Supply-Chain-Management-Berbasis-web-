@@ -12,35 +12,35 @@ $role_user = $_SESSION['role'];
 require __DIR__ . '/koneksi.php';
 
 // Menghitung Total Barang & Stok
-$queryBarang = mysqli_query($koneksi, "SELECT COUNT(idBarang) AS jenis_barang, SUM(stok) AS total_stok FROM Barang");
+$queryBarang = mysqli_query($koneksi, "SELECT COUNT(idBarang) AS jenis_barang, SUM(stok) AS total_stok FROM barang");
 $dataBarang = mysqli_fetch_assoc($queryBarang);
 
 // Menghitung Total Pesanan
-$queryPesanan = mysqli_query($koneksi, "SELECT COUNT(idPesanan) AS total_pesanan FROM Pesanan");
+$queryPesanan = mysqli_query($koneksi, "SELECT COUNT(idPesanan) AS total_pesanan FROM pesanan");
 $dataPesanan = mysqli_fetch_assoc($queryPesanan);
 
 // Menghitung Total PO
-$queryPO = mysqli_query($koneksi, "SELECT COUNT(idPO) AS total_po FROM PurchaseOrder");
+$queryPO = mysqli_query($koneksi, "SELECT COUNT(idPO) AS total_po FROM purchaseorder");
 $dataPO = mysqli_fetch_assoc($queryPO);
 
 
-$queryKritis = mysqli_query($koneksi, "SELECT namaBarang, stok, batas_rop FROM Barang WHERE stok <= batas_rop");
+$queryKritis = mysqli_query($koneksi, "SELECT namaBarang, stok, batas_rop FROM barang WHERE stok <= batas_rop");
 $jumlahKritis = mysqli_num_rows($queryKritis);
 
 
 // 1. Preview Stok (Hanya Staf Gudang)
-$queryStokGudang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok, batas_rop FROM Barang ORDER BY stok ASC LIMIT 5");
+$queryStokGudang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok, batas_rop FROM barang ORDER BY stok ASC LIMIT 5");
 
 // 2. Preview Pesanan (Hanya Marketing) 
-$queryPesananTerbaru = mysqli_query($koneksi, "SELECT idPesanan, nama_kastamer, Tanggal, Status FROM Pesanan ORDER BY idPesanan DESC LIMIT 5");
+$queryPesananTerbaru = mysqli_query($koneksi, "SELECT idPesanan, nama_kastamer, Tanggal, Status FROM pesanan ORDER BY idPesanan DESC LIMIT 5");
 
 // 3. Preview Pembayaran PO (Hanya Staf Keuangan)
-$queryPembayaranTerbaru = mysqli_query($koneksi, "SELECT idPO, tanggalPO, namaSupplier, jumlah, status_po FROM PurchaseOrder ORDER BY idPO DESC LIMIT 5");
+$queryPembayaranTerbaru = mysqli_query($koneksi, "SELECT idPO, tanggalPO, namaSupplier, jumlah, status_po FROM purchaseorder ORDER BY idPO DESC LIMIT 5");
 
 // 4. Laporan Eksekutif PO (Hanya Manajer)
 $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumlah, po.namaSupplier, po.status, b.namaBarang 
-                                          FROM PurchaseOrder po 
-                                          LEFT JOIN Barang b ON po.idBarang = b.idBarang 
+                                          FROM purchaseorder po 
+                                          LEFT JOIN barang b ON po.idBarang = b.idBarang 
                                           WHERE po.status = 'Pending' ORDER BY po.idPO DESC LIMIT 5");
 ?>
 

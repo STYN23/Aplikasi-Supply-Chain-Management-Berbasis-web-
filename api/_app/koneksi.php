@@ -18,12 +18,15 @@ $getEnvVar = function (array $keys, $default = null) {
     return $default;
 };
 
-// Mendukung Environment Variables di Vercel (DB_* / MYSQL* / MYSQL_*) dan fallback ke Laragon lokal
-$host = $getEnvVar(['DB_HOST', 'MYSQL_HOST', 'MYSQLHOST'], 'localhost');
-$user = $getEnvVar(['DB_USER', 'MYSQL_USER', 'MYSQLUSER'], 'root');
-$pass = $getEnvVar(['DB_PASS', 'DB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQLPASSWORD'], '');
-$db   = $getEnvVar(['DB_NAME', 'MYSQL_DATABASE', 'MYSQLDATABASE'], 'db_bromelia');
-$port = (int) $getEnvVar(['DB_PORT', 'MYSQL_PORT', 'MYSQLPORT'], 3306);
+// Mendukung connection string tunggal (DATABASE_URL / MYSQL_URL) maupun variabel terpisah (DB_*)
+$dbUrl = $getEnvVar(['DATABASE_URL', 'MYSQL_URL', 'MYSQL_PUBLIC_URL']);
+$urlParts = $dbUrl ? parse_url($dbUrl) : false;
+
+$host = $getEnvVar(['DB_HOST', 'MYSQL_HOST', 'MYSQLHOST'], $urlParts['host'] ?? 'localhost');
+$user = $getEnvVar(['DB_USER', 'MYSQL_USER', 'MYSQLUSER'], isset($urlParts['user']) ? urldecode($urlParts['user']) : 'root');
+$pass = $getEnvVar(['DB_PASS', 'DB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQLPASSWORD'], isset($urlParts['pass']) ? urldecode($urlParts['pass']) : '');
+$db   = $getEnvVar(['DB_NAME', 'MYSQL_DATABASE', 'MYSQLDATABASE'], isset($urlParts['path']) ? ltrim($urlParts['path'], '/') : 'db_bromelia');
+$port = (int) $getEnvVar(['DB_PORT', 'MYSQL_PORT', 'MYSQLPORT'], $urlParts['port'] ?? 3306);
 $sslEnv = strtolower((string) $getEnvVar(['DB_SSL'], 'auto'));
 
 $connectMysql = function (bool $useSsl) use ($host, $user, $pass, $db, $port) {

@@ -22,7 +22,7 @@ if (isset($_POST['simpan_barang'])) {
     $lead_time_rata = $_POST['lead_time_rata'] ?? 0;
     $lead_time_maks = $_POST['lead_time_maks'] ?? 0;
 
-    $queryInsert = "INSERT INTO Barang (namaBarang, kategori, asalBarang, stok, batas_rop, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan) 
+    $queryInsert = "INSERT INTO barang (namaBarang, kategori, asalBarang, stok, batas_rop, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan) 
                     VALUES ('$namaBarang', '$kategori', '$asalBarang', '$stok', 0, '$penjualan_rata', '$penjualan_maks', '$lead_time_rata', '$lead_time_maks', '$satuan')";
     
     if (mysqli_query($koneksi, $queryInsert)) {
@@ -33,7 +33,7 @@ if (isset($_POST['simpan_barang'])) {
 // ======================================================================
 // MENGAMBIL DATA LAPORAN SEBELUMNYA
 // ======================================================================
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM Laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
+$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
 $dataLaporan = mysqli_fetch_assoc($queryLaporan);
 
 if ($dataLaporan) {
@@ -54,7 +54,7 @@ if ($dataLaporan) {
 // ======================================================================
 // AMBIL SEMUA DATA BARANG KE DALAM ARRAY 
 // ======================================================================
-$query = "SELECT * FROM Barang ORDER BY idBarang DESC";
+$query = "SELECT * FROM barang ORDER BY idBarang DESC";
 $result = mysqli_query($koneksi, $query);
 
 $daftarBarang = [];
@@ -145,13 +145,13 @@ if (mysqli_num_rows($result) > 0) {
                                 $satuan    = $row['satuan'];
                                 
                                 // AMBIL TRANSAKSI
-                                $qTotal = mysqli_query($koneksi, "SELECT SUM(Jumlah) as total_terjual, COUNT(*) as jumlah_pesanan FROM Pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
+                                $qTotal = mysqli_query($koneksi, "SELECT SUM(Jumlah) as total_terjual, COUNT(*) as jumlah_pesanan FROM pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
                                 $dataLap = mysqli_fetch_assoc($qTotal);
                                 
                                 $total_terjual = $dataLap['total_terjual'] ?? 0;
                                 $jumlah_pesanan = $dataLap['jumlah_pesanan'] ?? 0;
 
-                                $qMax = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks_pesanan FROM Pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
+                                $qMax = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks_pesanan FROM pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
                                 $max_terjual = mysqli_fetch_assoc($qMax)['maks_pesanan'] ?? 0;
 
                                 // Hitung Rata-Rata
@@ -187,7 +187,7 @@ if (mysqli_num_rows($result) > 0) {
                                 }
 
                                 // Update DB dengan ROP terbaru
-                                mysqli_query($koneksi, "UPDATE Barang SET batas_rop = '$rop' WHERE idBarang = '$idBarang'");
+                                mysqli_query($koneksi, "UPDATE barang SET batas_rop = '$rop' WHERE idBarang = '$idBarang'");
 
                                 $isRopTerlewati = ($stokFisik <= $rop);
                                 $warnaStok = $isRopTerlewati ? 'text-danger fw-bold fs-4' : 'text-success fw-bold fs-4';

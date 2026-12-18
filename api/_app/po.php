@@ -11,7 +11,7 @@ require __DIR__ . '/koneksi.php';
 // =====================================================================
 // [AUTO-CREATE] BUAT TABEL NOTIFIKASI JIKA BELUM ADA DI DATABASE
 // =====================================================================
-$buatTabelNotif = "CREATE TABLE IF NOT EXISTS `Notifikasi` (
+$buatTabelNotif = "CREATE TABLE IF NOT EXISTS `notifikasi` (
   `idNotif` int(11) NOT NULL AUTO_INCREMENT,
   `role_tujuan` varchar(50) NOT NULL,
   `pesan` text NOT NULL,
@@ -27,7 +27,7 @@ mysqli_query($koneksi, $buatTabelNotif);
 // ==========================================
 if (isset($_GET['baca_notif'])) {
     $idNotif = $_GET['baca_notif'];
-    mysqli_query($koneksi, "UPDATE Notifikasi SET status_baca = 'Sudah' WHERE idNotif = '$idNotif'");
+    mysqli_query($koneksi, "UPDATE notifikasi SET status_baca = 'Sudah' WHERE idNotif = '$idNotif'");
     echo "<script>window.location='po.php';</script>";
     exit;
 }
@@ -39,14 +39,14 @@ if (isset($_POST['ajukan_restock_otomatis'])) {
     $idBarang = $_POST['idBarang'];
     $jumlah = $_POST['rekomendasi_jumlah']; 
     
-    $queryBarang = mysqli_query($koneksi, "SELECT namaBarang FROM Barang WHERE idBarang='$idBarang'");
+    $queryBarang = mysqli_query($koneksi, "SELECT namaBarang FROM barang WHERE idBarang='$idBarang'");
     $dataBarang = mysqli_fetch_assoc($queryBarang);
     $namaBarangNotif = $dataBarang['namaBarang'];
 
     // HANYA INSERT KE TABEL NOTIFIKASI
     $pesanNotif = "<strong>INFO GUDANG:</strong> Stok <strong>$namaBarangNotif</strong> telah kritis. Mohon Marketing segera menerbitkan PO sebanyak <strong>$jumlah</strong> unit.";
     
-    $queryNotif = "INSERT INTO Notifikasi (role_tujuan, pesan, status_baca) VALUES ('Marketing', '$pesanNotif', 'Belum')";
+    $queryNotif = "INSERT INTO notifikasi (role_tujuan, pesan, status_baca) VALUES ('Marketing', '$pesanNotif', 'Belum')";
     
     if (mysqli_query($koneksi, $queryNotif)) {
         echo "<script>alert('Berhasil! Pemberitahuan stok kritis telah dikirim ke Marketing.'); window.location='stok_barang.php';</script>";
@@ -70,14 +70,14 @@ if (isset($_POST['simpan_po'])) {
     $idMarketing = $_SESSION['id_user'] ?? 1; 
     $tanggal = date('Y-m-d'); 
     
-    $querySupplier = mysqli_query($koneksi, "SELECT asalBarang FROM Barang WHERE idBarang='$idBarang'");
+    $querySupplier = mysqli_query($koneksi, "SELECT asalBarang FROM barang WHERE idBarang='$idBarang'");
     $dataSupplier = mysqli_fetch_assoc($querySupplier);
     $namaSupplier = $dataSupplier['asalBarang'] ?? 'Supplier Umum';
 
     $status = "Pending";
 
     // DI SINI PO BARU BENAR-BENAR DIBUAT
-    $queryInsert = "INSERT INTO PurchaseOrder (idBarang, idMarketing, tanggalPO, jumlah, namaSupplier, status, status_po) 
+    $queryInsert = "INSERT INTO purchaseorder (idBarang, idMarketing, tanggalPO, jumlah, namaSupplier, status, status_po) 
                     VALUES ('$idBarang', '$idMarketing', '$tanggal', '$jumlah', '$namaSupplier', '$status', '$status')";
     
     if (mysqli_query($koneksi, $queryInsert)) {
@@ -97,7 +97,7 @@ if (isset($_POST['setujui_po'])) {
     }
 
     $idPO = $_POST['id_po'];
-    $querySetuju = "UPDATE PurchaseOrder SET status = 'Menunggu Pembayaran', status_po = 'Menunggu Pembayaran' WHERE idPO = '$idPO'";
+    $querySetuju = "UPDATE purchaseorder SET status = 'Menunggu Pembayaran', status_po = 'Menunggu Pembayaran' WHERE idPO = '$idPO'";
     
     if (mysqli_query($koneksi, $querySetuju)) {
         echo "<script>alert('PO Disetujui! Data diteruskan ke Keuangan untuk proses pembayaran.'); window.location='po.php';</script>";
@@ -106,25 +106,25 @@ if (isset($_POST['setujui_po'])) {
 
 // Mengambil data PO
 $query = "SELECT po.idPO, po.tanggalPO, po.jumlah, po.namaSupplier, po.status, b.namaBarang, m.namaMarketing 
-          FROM PurchaseOrder po
-          LEFT JOIN Barang b ON po.idBarang = b.idBarang
-          LEFT JOIN Marketing m ON po.idMarketing = m.idMarketing
+          FROM purchaseorder po
+          LEFT JOIN barang b ON po.idBarang = b.idBarang
+          LEFT JOIN marketing m ON po.idMarketing = m.idMarketing
           ORDER BY po.idPO DESC";
 $result = mysqli_query($koneksi, $query);
 
 // Mengambil data barang (diperlukan untuk modal Marketing)
-$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, asalBarang, stok, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan FROM Barang");
+$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, asalBarang, stok, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan FROM barang");
 
 // Cek Notifikasi Untuk Marketing
 $jumlahNotif = 0;
 $qNotif = null;
 if ($_SESSION['role'] == 'Marketing') {
-    $qNotif = mysqli_query($koneksi, "SELECT * FROM Notifikasi WHERE role_tujuan='Marketing' AND status_baca='Belum' ORDER BY idNotif DESC");
+    $qNotif = mysqli_query($koneksi, "SELECT * FROM notifikasi WHERE role_tujuan='Marketing' AND status_baca='Belum' ORDER BY idNotif DESC");
     $jumlahNotif = mysqli_num_rows($qNotif);
 }
 
 // AMBIL DATA LAPORAN UNTUK SINKRONISASI REKOMENDASI (SAMA DENGAN DI GUDANG)
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM Laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
+$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
 $dataLaporan = mysqli_fetch_assoc($queryLaporan);
 if ($dataLaporan) {
     $periodeAwal = $dataLaporan['periodeAwal'];
@@ -279,12 +279,12 @@ if ($dataLaporan) {
                           // ============================================================
                           // AMBIL DATA TRANSAKSI SAMA PERSIS SEPERTI DI GUDANG (BARU)
                           // ============================================================
-                          $qT = mysqli_query($koneksi, "SELECT SUM(Jumlah) as tot, COUNT(*) as jml FROM Pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
+                          $qT = mysqli_query($koneksi, "SELECT SUM(Jumlah) as tot, COUNT(*) as jml FROM pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
                           $lap = mysqli_fetch_assoc($qT);
                           $totJual = $lap['tot'] ?? 0;
                           $jmlPesanan = $lap['jml'] ?? 0;
 
-                          $qM = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks FROM Pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
+                          $qM = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks FROM pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
                           $maxJualLap = mysqli_fetch_assoc($qM)['maks'] ?? 0;
                           
                           if ($jmlPesanan > 0) {

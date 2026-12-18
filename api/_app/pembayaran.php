@@ -45,7 +45,7 @@ if (isset($_POST['upload_bukti'])) {
     // Pindahkan file ke folder uploads
     if (move_uploaded_file($tmp_file, $folder_tujuan)) {
         // Update status PO menjadi 'Dibayar Lunas' dan simpan nama file bukti bayar
-        $queryUpdate = "UPDATE PurchaseOrder SET status_po = 'Dibayar Lunas', status = 'Dibayar Lunas', bukti_bayar = '$nama_file_baru' WHERE idPO = '$idPO'";
+        $queryUpdate = "UPDATE purchaseorder SET status_po = 'Dibayar Lunas', status = 'Dibayar Lunas', bukti_bayar = '$nama_file_baru' WHERE idPO = '$idPO'";
         
         if (mysqli_query($koneksi, $queryUpdate)) {
             echo "<script>alert('Invoice berhasil diupload! Informasi telah diteruskan ke Staf Gudang untuk penerimaan barang.'); window.location='pembayaran.php';</script>";
@@ -58,7 +58,7 @@ if (isset($_POST['upload_bukti'])) {
 }
 
 // Mengambil data PO 
-$queryPO = "SELECT * FROM PurchaseOrder ORDER BY idPO DESC";
+$queryPO = "SELECT * FROM purchaseorder ORDER BY idPO DESC";
 $resultPO = mysqli_query($koneksi, $queryPO);
 ?>
 

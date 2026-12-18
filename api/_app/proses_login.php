@@ -12,7 +12,7 @@ $pass = mysqli_real_escape_string($koneksi, $_POST['password']);
 */
 
 // 1. Cek di Tabel Marketing
-$cek_marketing = mysqli_query($koneksi, "SELECT * FROM Marketing WHERE username='$user' AND password='$pass'");
+$cek_marketing = mysqli_query($koneksi, "SELECT * FROM marketing WHERE username='$user' AND password='$pass'");
 if (mysqli_num_rows($cek_marketing) > 0) {
     $data = mysqli_fetch_assoc($cek_marketing);
     $_SESSION['id_user'] = $data['idMarketing'];
@@ -24,7 +24,7 @@ if (mysqli_num_rows($cek_marketing) > 0) {
 }
 
 // 2. Cek di Tabel StaffGudang
-$cek_gudang = mysqli_query($koneksi, "SELECT * FROM StaffGudang WHERE username='$user' AND password='$pass'");
+$cek_gudang = mysqli_query($koneksi, "SELECT * FROM staffgudang WHERE username='$user' AND password='$pass'");
 if (mysqli_num_rows($cek_gudang) > 0) {
     $data = mysqli_fetch_assoc($cek_gudang);
     $_SESSION['id_user'] = $data['idStaff'];
@@ -36,7 +36,7 @@ if (mysqli_num_rows($cek_gudang) > 0) {
 }
 
 // 3. Cek di Tabel Manajer
-$cek_manajer = mysqli_query($koneksi, "SELECT * FROM Manajer WHERE username='$user' AND password='$pass'");
+$cek_manajer = mysqli_query($koneksi, "SELECT * FROM manajer WHERE username='$user' AND password='$pass'");
 if (mysqli_num_rows($cek_manajer) > 0) {
     $data = mysqli_fetch_assoc($cek_manajer);
     $_SESSION['id_user'] = $data['idManajer'];

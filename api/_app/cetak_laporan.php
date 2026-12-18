@@ -9,7 +9,7 @@ require __DIR__ . '/koneksi.php';
 
 // Ambil ID Laporan dari URL
 $idLaporan = $_GET['id'] ?? 0;
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM Laporan WHERE idLaporan = '$idLaporan'");
+$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE idLaporan = '$idLaporan'");
 $dataLaporan = mysqli_fetch_assoc($queryLaporan);
 
 if (!$dataLaporan) {
@@ -78,7 +78,7 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
             </thead>
             <tbody>
                 <?php 
-                $qTrans = mysqli_query($koneksi, "SELECT p.*, b.namaBarang FROM Pesanan p LEFT JOIN Barang b ON p.idBarang = b.idBarang WHERE p.Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir' ORDER BY p.Tanggal ASC");
+                $qTrans = mysqli_query($koneksi, "SELECT p.*, b.namaBarang FROM pesanan p LEFT JOIN barang b ON p.idBarang = b.idBarang WHERE p.Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir' ORDER BY p.Tanggal ASC");
                 $no = 1;
                 $grand_total = 0;
 
@@ -137,11 +137,11 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
                             SUM(Jumlah) as total_terjual, 
                             COUNT(*) as jumlah_pesanan,
                             MAX(Jumlah) as maks_pesanan
-                        FROM Pesanan
+                        FROM pesanan
                         WHERE Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'
                         GROUP BY idBarang
                     ) r
-                    JOIN Barang b ON r.idBarang = b.idBarang
+                    JOIN barang b ON r.idBarang = b.idBarang
                     ORDER BY r.total_terjual DESC
                 ";
                 

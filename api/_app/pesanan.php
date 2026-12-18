@@ -20,14 +20,14 @@ if (isset($_POST['simpan_pesanan'])) {
     $status = "Diproses";
 
     // 1. Cek Ketersediaan Stok Terlebih Dahulu
-    $cekStok = mysqli_query($koneksi, "SELECT stok FROM Barang WHERE idBarang='$idBarang'");
+    $cekStok = mysqli_query($koneksi, "SELECT stok FROM barang WHERE idBarang='$idBarang'");
     $dataStok = mysqli_fetch_assoc($cekStok);
 
     if ($dataStok['stok'] >= $jumlah) {
         // Jika stok cukup, Insert Pesanan (termasuk nama_kastamer) & Update Stok
-        $queryInsert = "INSERT INTO Pesanan (idBarang, idMarketing, Tanggal, Jumlah, Status, nama_kastamer) 
+        $queryInsert = "INSERT INTO pesanan (idBarang, idMarketing, Tanggal, Jumlah, Status, nama_kastamer) 
                         VALUES ('$idBarang', '$idMarketing', '$tanggal', '$jumlah', '$status', '$nama_kastamer')";
-        $queryUpdate = "UPDATE Barang SET stok = stok - $jumlah WHERE idBarang='$idBarang'";
+        $queryUpdate = "UPDATE barang SET stok = stok - $jumlah WHERE idBarang='$idBarang'";
         
         if (mysqli_query($koneksi, $queryInsert) && mysqli_query($koneksi, $queryUpdate)) {
             echo "<script>alert('Berhasil! Pesanan atas nama $nama_kastamer dicatat dan stok gudang dikurangi.'); window.location='pesanan.php';</script>";
@@ -45,14 +45,14 @@ if (isset($_POST['simpan_pesanan'])) {
 // ==========================================
 // Mengambil data pesanan beserta nama kastamer
 $query = "SELECT p.idPesanan, p.Tanggal, p.Jumlah, p.Status, p.nama_kastamer, b.namaBarang, m.namaMarketing 
-          FROM Pesanan p
-          LEFT JOIN Barang b ON p.idBarang = b.idBarang
-          LEFT JOIN Marketing m ON p.idMarketing = m.idMarketing
+          FROM pesanan p
+          LEFT JOIN barang b ON p.idBarang = b.idBarang
+          LEFT JOIN marketing m ON p.idMarketing = m.idMarketing
           ORDER BY p.idPesanan DESC";
 $result = mysqli_query($koneksi, $query);
 
 // Mengambil data barang untuk pilihan di form
-$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM Barang WHERE stok > 0");
+$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM barang WHERE stok > 0");
 ?>
 
 <!DOCTYPE html>
