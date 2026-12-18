@@ -1,35 +1,32 @@
 <?php
-session_start();
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Manajer' && $_SESSION['role'] != 'Marketing')) {
     echo "<script>alert('Akses Ditolak! Modul Laporan hanya untuk Manajer dan Marketing.'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
-// ==========================================
-// LOGIKA MEMBUAT LAPORAN BARU
-// ==========================================
 if (isset($_POST['buat_laporan'])) {
-    $jenis = $_POST['jenis'];
-    $periodeAwal = $_POST['periodeAwal'];
-    $periodeAkhir = $_POST['periodeAkhir'];
-    
+    $jenis        = trim($_POST['jenis'] ?? '');
+    $periodeAwal  = trim($_POST['periodeAwal'] ?? '');
+    $periodeAkhir = trim($_POST['periodeAkhir'] ?? '');
 
-    // Menghapus idManajer dari query agar menyesuaikan dengan struktur database Anda
-    $queryInsert = "INSERT INTO laporan (jenis, periodeAwal, periodeAkhir) 
-                    VALUES ('$jenis', '$periodeAwal', '$periodeAkhir')";
-    
-    if (mysqli_query($koneksi, $queryInsert)) {
+    $dummyDb['laporan'][] = [
+        'idLaporan'    => scmbrom_next_id($dummyDb['laporan'], 'idLaporan'),
+        'jenis'        => $jenis,
+        'periodeAwal'  => $periodeAwal,
+        'periodeAkhir' => $periodeAkhir,
+    ];
+
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('Berhasil! Laporan baru telah di-generate.'); window.location='laporan.php';</script>";
     } else {
         echo "<script>alert('Gagal membuat laporan!');</script>";
     }
 }
 
-// Mengambil data riwayat laporan
-$query = "SELECT * FROM laporan ORDER BY idLaporan DESC";
-$result = mysqli_query($koneksi, $query);
+$daftarLaporan = $dummyDb['laporan'];
+usort($daftarLaporan, fn($a, $b) => $b['idLaporan'] <=> $a['idLaporan']);
 ?>
 
 <!DOCTYPE html>
@@ -76,8 +73,8 @@ $result = mysqli_query($koneksi, $query);
                 </thead>
                 <tbody>
                     <?php 
-                    if (mysqli_num_rows($result) > 0) {
-                        while ($row = mysqli_fetch_assoc($result)) { 
+                    if (count($daftarLaporan) > 0) {
+                        foreach ($daftarLaporan as $row) { 
                     ?>
                     <tr>
                         <td class="fw-bold text-secondary">LAP-00<?= $row['idLaporan']; ?></td>
@@ -85,7 +82,6 @@ $result = mysqli_query($koneksi, $query);
                         <td><?= date('d M Y', strtotime($row['periodeAwal'])); ?></td>
                         <td><?= date('d M Y', strtotime($row['periodeAkhir'])); ?></td>
                         <td>
-                            <!-- Tombol ini akan membuka halaman cetak di tab baru (target="_blank") -->
                             <a href="cetak_laporan.php?id=<?= $row['idLaporan']; ?>" target="_blank" class="btn btn-sm btn-danger fw-bold shadow-sm">
                                 <i class="bi bi-printer-fill me-1"></i> Cetak / PDF
                             </a>
@@ -116,13 +112,11 @@ $result = mysqli_query($koneksi, $query);
               <div class="mb-3">
                   <label class="form-label fw-bold">Jenis / Kategori Laporan</label>
                   <select name="jenis" class="form-select" required>
-                      <!-- Opsi Laporan Pesanan sudah ditambahkan di sini -->
                       <option value="Laporan Transaksi Pesanan">Laporan Transaksi Pesanan</option>
                       <option value="Laporan Pengadaan PO">Laporan Pengadaan Barang (PO)</option>
                   </select>
               </div>
               <div class="row">
-                  <!-- Penambahan atribut max="<?= date('Y-m-d'); ?>" agar tidak bisa pilih tanggal maju -->
                   <div class="col-md-6 mb-3">
                       <label class="form-label fw-bold">Periode Awal</label>
                       <input type="date" name="periodeAwal" class="form-control" max="<?= date('Y-m-d'); ?>" required>

@@ -1,33 +1,23 @@
 <?php
-session_start();
-// Validasi Hak Akses (Marketing, Manajer, Staf Gudang)
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Marketing' && $_SESSION['role'] != 'Manajer' && $_SESSION['role'] != 'Staf Gudang')) {
     echo "<script>alert('Akses Ditolak!'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
-// =====================================================================
-// [AUTO-CREATE] BUAT TABEL NOTIFIKASI JIKA BELUM ADA DI DATABASE
-// =====================================================================
-$buatTabelNotif = "CREATE TABLE IF NOT EXISTS `notifikasi` (
-  `idNotif` int(11) NOT NULL AUTO_INCREMENT,
-  `role_tujuan` varchar(50) NOT NULL,
-  `pesan` text NOT NULL,
-  `tanggal` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `status_baca` enum('Belum','Sudah') DEFAULT 'Belum',
-  PRIMARY KEY (`idNotif`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
-mysqli_query($koneksi, $buatTabelNotif);
-// =====================================================================
-
 // ==========================================
 // TANDAI NOTIFIKASI DIBACA
 // ==========================================
 if (isset($_GET['baca_notif'])) {
-    $idNotif = $_GET['baca_notif'];
-    mysqli_query($koneksi, "UPDATE notifikasi SET status_baca = 'Sudah' WHERE idNotif = '$idNotif'");
+    $idNotif = (int) $_GET['baca_notif'];
+    foreach ($dummyDb['notifikasi'] as &$n) {
+        if ((int) $n['idNotif'] === $idNotif) {
+            $n['status_baca'] = 'Sudah';
+        }
+    }
+    unset($n);
+    scmbrom_db_save($dummyDb);
     echo "<script>window.location='po.php';</script>";
     exit;
 }
@@ -36,24 +26,28 @@ if (isset($_GET['baca_notif'])) {
 // [GUDANG] HANYA MENGIRIM NOTIFIKASI KE MARKETING (TIDAK BUAT PO)
 // ==========================================
 if (isset($_POST['ajukan_restock_otomatis'])) {
-    $idBarang = $_POST['idBarang'];
-    $jumlah = $_POST['rekomendasi_jumlah']; 
-    
-    $queryBarang = mysqli_query($koneksi, "SELECT namaBarang FROM barang WHERE idBarang='$idBarang'");
-    $dataBarang = mysqli_fetch_assoc($queryBarang);
-    $namaBarangNotif = $dataBarang['namaBarang'];
+    $idBarang = (int) ($_POST['idBarang'] ?? 0);
+    $jumlah   = (int) ($_POST['rekomendasi_jumlah'] ?? 1);
 
-    // HANYA INSERT KE TABEL NOTIFIKASI
-    $pesanNotif = "<strong>INFO GUDANG:</strong> Stok <strong>$namaBarangNotif</strong> telah kritis. Mohon Marketing segera menerbitkan PO sebanyak <strong>$jumlah</strong> unit.";
-    
-    $queryNotif = "INSERT INTO notifikasi (role_tujuan, pesan, status_baca) VALUES ('Marketing', '$pesanNotif', 'Belum')";
-    
-    if (mysqli_query($koneksi, $queryNotif)) {
+    $dataBarang     = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $idBarang);
+    $namaBarangNotif = $dataBarang['namaBarang'] ?? 'Barang';
+
+    $pesanNotif = "<strong>INFO GUDANG:</strong> Stok <strong>" . htmlspecialchars($namaBarangNotif) . "</strong> telah kritis. Mohon Marketing segera menerbitkan PO sebanyak <strong>$jumlah</strong> unit.";
+
+    $dummyDb['notifikasi'][] = [
+        'idNotif'     => scmbrom_next_id($dummyDb['notifikasi'], 'idNotif'),
+        'role_tujuan' => 'Marketing',
+        'pesan'       => $pesanNotif,
+        'tanggal'     => date('Y-m-d H:i:s'),
+        'status_baca' => 'Belum',
+    ];
+
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('Berhasil! Pemberitahuan stok kritis telah dikirim ke Marketing.'); window.location='stok_barang.php';</script>";
     } else {
         echo "<script>alert('Gagal mengirim pemberitahuan.'); window.location='stok_barang.php';</script>";
     }
-    exit; 
+    exit;
 }
 
 // ==========================================
@@ -65,22 +59,28 @@ if (isset($_POST['simpan_po'])) {
         exit;
     }
 
-    $idBarang = $_POST['idBarang'];
-    $jumlah = $_POST['jumlah']; 
-    $idMarketing = $_SESSION['id_user'] ?? 1; 
-    $tanggal = date('Y-m-d'); 
-    
-    $querySupplier = mysqli_query($koneksi, "SELECT asalBarang FROM barang WHERE idBarang='$idBarang'");
-    $dataSupplier = mysqli_fetch_assoc($querySupplier);
+    $idBarang    = (int) ($_POST['idBarang'] ?? 0);
+    $jumlah      = (int) ($_POST['jumlah'] ?? 1);
+    $idMarketing = $_SESSION['id_user'] ?? 1;
+    $tanggal     = date('Y-m-d');
+
+    $dataSupplier = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $idBarang);
     $namaSupplier = $dataSupplier['asalBarang'] ?? 'Supplier Umum';
+    $status       = "Pending";
 
-    $status = "Pending";
+    $dummyDb['purchaseorder'][] = [
+        'idPO'         => scmbrom_next_id($dummyDb['purchaseorder'], 'idPO'),
+        'idBarang'     => $idBarang,
+        'idMarketing'  => $idMarketing,
+        'tanggalPO'    => $tanggal,
+        'jumlah'       => $jumlah,
+        'namaSupplier' => $namaSupplier,
+        'status'       => $status,
+        'status_po'    => $status,
+        'bukti_bayar'  => null,
+    ];
 
-    // DI SINI PO BARU BENAR-BENAR DIBUAT
-    $queryInsert = "INSERT INTO purchaseorder (idBarang, idMarketing, tanggalPO, jumlah, namaSupplier, status, status_po) 
-                    VALUES ('$idBarang', '$idMarketing', '$tanggal', '$jumlah', '$namaSupplier', '$status', '$status')";
-    
-    if (mysqli_query($koneksi, $queryInsert)) {
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('Berhasil! PO diterbitkan oleh Marketing. Menunggu persetujuan Manajer.'); window.location='po.php';</script>";
     } else {
         echo "<script>alert('Gagal menyimpan PO.');</script>";
@@ -96,45 +96,48 @@ if (isset($_POST['setujui_po'])) {
         exit;
     }
 
-    $idPO = $_POST['id_po'];
-    $querySetuju = "UPDATE purchaseorder SET status = 'Menunggu Pembayaran', status_po = 'Menunggu Pembayaran' WHERE idPO = '$idPO'";
-    
-    if (mysqli_query($koneksi, $querySetuju)) {
+    $idPO = (int) ($_POST['id_po'] ?? 0);
+    foreach ($dummyDb['purchaseorder'] as &$po) {
+        if ((int) $po['idPO'] === $idPO) {
+            $po['status']    = 'Menunggu Pembayaran';
+            $po['status_po'] = 'Menunggu Pembayaran';
+        }
+    }
+    unset($po);
+
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('PO Disetujui! Data diteruskan ke Keuangan untuk proses pembayaran.'); window.location='po.php';</script>";
     }
 }
 
-// Mengambil data PO
-$query = "SELECT po.idPO, po.tanggalPO, po.jumlah, po.namaSupplier, po.status, b.namaBarang, m.namaMarketing 
-          FROM purchaseorder po
-          LEFT JOIN barang b ON po.idBarang = b.idBarang
-          LEFT JOIN marketing m ON po.idMarketing = m.idMarketing
-          ORDER BY po.idPO DESC";
-$result = mysqli_query($koneksi, $query);
+$daftarPO = $dummyDb['purchaseorder'];
+usort($daftarPO, fn($a, $b) => $b['idPO'] <=> $a['idPO']);
 
-// Mengambil data barang (diperlukan untuk modal Marketing)
-$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, asalBarang, stok, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan FROM barang");
+$daftarBarang = $dummyDb['barang'];
 
-// Cek Notifikasi Untuk Marketing
-$jumlahNotif = 0;
-$qNotif = null;
+$notifMarketing = [];
 if ($_SESSION['role'] == 'Marketing') {
-    $qNotif = mysqli_query($koneksi, "SELECT * FROM notifikasi WHERE role_tujuan='Marketing' AND status_baca='Belum' ORDER BY idNotif DESC");
-    $jumlahNotif = mysqli_num_rows($qNotif);
+    $notifMarketing = array_values(array_filter($dummyDb['notifikasi'], fn($n) => $n['role_tujuan'] === 'Marketing' && $n['status_baca'] === 'Belum'));
+    usort($notifMarketing, fn($a, $b) => $b['idNotif'] <=> $a['idNotif']);
 }
+$jumlahNotif = count($notifMarketing);
 
-// AMBIL DATA LAPORAN UNTUK SINKRONISASI REKOMENDASI (SAMA DENGAN DI GUDANG)
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
-$dataLaporan = mysqli_fetch_assoc($queryLaporan);
+// AMBIL DATA LAPORAN UNTUK SINKRONISASI REKOMENDASI
+$dataLaporan = null;
+$lapDesc = $dummyDb['laporan'];
+usort($lapDesc, fn($a, $b) => $b['idLaporan'] <=> $a['idLaporan']);
+foreach ($lapDesc as $lap) {
+    if ($lap['jenis'] === 'Laporan Transaksi Pesanan') {
+        $dataLaporan = $lap;
+        break;
+    }
+}
 if ($dataLaporan) {
-    $periodeAwal = $dataLaporan['periodeAwal'];
+    $periodeAwal  = $dataLaporan['periodeAwal'];
     $periodeAkhir = $dataLaporan['periodeAkhir'];
-    $selisih_detik = strtotime($periodeAkhir) - strtotime($periodeAwal);
-    $total_hari_laporan = floor($selisih_detik / (60 * 60 * 24)) + 1;
 } else {
-    $periodeAwal = date('Y-m-d', strtotime('-30 days'));
+    $periodeAwal  = date('Y-m-d', strtotime('-30 days'));
     $periodeAkhir = date('Y-m-d');
-    $total_hari_laporan = 30;
 }
 ?>
 
@@ -158,14 +161,13 @@ if ($dataLaporan) {
 
 <div class="container">
     
-    <!-- TAMPILAN NOTIFIKASI KHUSUS MARKETING -->
     <?php if ($_SESSION['role'] == 'Marketing' && $jumlahNotif > 0) { ?>
         <div class="alert alert-warning shadow-sm border-0 mb-4">
             <h6 class="fw-bold mb-3"><i class="bi bi-bell-fill text-danger me-2"></i> Pemberitahuan dari Gudang (<?= $jumlahNotif; ?> Belum dibaca)</h6>
             <div class="list-group">
-                <?php while ($notif = mysqli_fetch_assoc($qNotif)) { ?>
+                <?php foreach ($notifMarketing as $notif) { ?>
                     <div class="list-group-item list-group-item-warning d-flex justify-content-between align-items-center">
-                        <span class="small"><?= $notif['pesan']; ?> <span class="text-muted ms-2">(<?= $notif['tanggal']; ?>)</span></span>
+                        <span class="small"><?= $notif['pesan']; ?> <span class="text-muted ms-2">(<?= htmlspecialchars($notif['tanggal']); ?>)</span></span>
                         <a href="po.php?baca_notif=<?= $notif['idNotif']; ?>" class="btn btn-sm btn-outline-dark rounded-pill" style="font-size:0.8rem;">Tandai Selesai</a>
                     </div>
                 <?php } ?>
@@ -182,7 +184,6 @@ if ($dataLaporan) {
                 <?php } ?>
             </h5>
             
-            <!-- TOMBOL TERBITKAN PO HANYA MUNCUL UNTUK MARKETING -->
             <?php if ($_SESSION['role'] == 'Marketing') { ?>
                 <button class="btn btn-secondary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalTambahPO">
                     <i class="bi bi-plus-circle me-1"></i> Terbitkan PO Baru
@@ -205,8 +206,11 @@ if ($dataLaporan) {
                     </thead>
                     <tbody>
                         <?php 
-                        if (mysqli_num_rows($result) > 0) {
-                            while ($row = mysqli_fetch_assoc($result)) { 
+                        if (count($daftarPO) > 0) {
+                            foreach ($daftarPO as $row) { 
+                                $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $row['idBarang']);
+                                $mkt = scmbrom_find_by_id($dummyDb['marketing'], 'idMarketing', $row['idMarketing']);
+
                                 $warnaStatus = 'bg-secondary';
                                 if ($row['status'] == 'Menunggu Pembayaran') $warnaStatus = 'bg-warning text-dark';
                                 if ($row['status'] == 'Dibayar Lunas') $warnaStatus = 'bg-primary';
@@ -214,17 +218,17 @@ if ($dataLaporan) {
                         ?>
                         <tr>
                             <td class="fw-bold">PO-00<?= $row['idPO']; ?></td>
-                            <td><?= $row['tanggalPO']; ?></td>
+                            <td><?= htmlspecialchars($row['tanggalPO']); ?></td>
                             <td>
                                 <i class="bi bi-person me-1"></i> 
-                                <?= $row['namaMarketing'] ? $row['namaMarketing'] : '<span class="text-secondary fw-bold">Staf Gudang / Sistem</span>'; ?>
+                                <?= !empty($mkt['namaMarketing']) ? htmlspecialchars($mkt['namaMarketing']) : '<span class="text-secondary fw-bold">Staf Gudang / Sistem</span>'; ?>
                             </td>
                             <td>
-                                <span class="fw-bold d-block"><?= $row['namaBarang']; ?></span>
-                                <small class="text-muted"><i class="bi bi-truck"></i> <?= $row['namaSupplier']; ?></small>
+                                <span class="fw-bold d-block"><?= htmlspecialchars($brg['namaBarang'] ?? '-'); ?></span>
+                                <small class="text-muted"><i class="bi bi-truck"></i> <?= htmlspecialchars($row['namaSupplier']); ?></small>
                             </td>
                             <td class="fw-bold fs-5 text-primary"><?= $row['jumlah']; ?></td>
-                            <td><span class="badge <?= $warnaStatus; ?>"><?= $row['status']; ?></span></td>
+                            <td><span class="badge <?= $warnaStatus; ?>"><?= htmlspecialchars($row['status']); ?></span></td>
                             <td>
                                 <?php if ($_SESSION['role'] == 'Manajer' && $row['status'] == 'Pending') { ?>
                                     <form action="po.php" method="POST">
@@ -272,20 +276,22 @@ if ($dataLaporan) {
                   <select name="idBarang" id="pilihBarang" class="form-select" required>
                       <option value="" selected disabled>-- Pilih Tanaman --</option>
                       <?php 
-                      while ($brg = mysqli_fetch_assoc($queryBarang)) { 
+                      foreach ($daftarBarang as $brg) { 
                           $idB = $brg['idBarang'];
                           $stokFisik = $brg['stok'];
-                          
-                          // ============================================================
-                          // AMBIL DATA TRANSAKSI SAMA PERSIS SEPERTI DI GUDANG (BARU)
-                          // ============================================================
-                          $qT = mysqli_query($koneksi, "SELECT SUM(Jumlah) as tot, COUNT(*) as jml FROM pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
-                          $lap = mysqli_fetch_assoc($qT);
-                          $totJual = $lap['tot'] ?? 0;
-                          $jmlPesanan = $lap['jml'] ?? 0;
 
-                          $qM = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks FROM pesanan WHERE idBarang = '$idB' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
-                          $maxJualLap = mysqli_fetch_assoc($qM)['maks'] ?? 0;
+                          $totJual    = 0;
+                          $jmlPesanan = 0;
+                          $maxJualLap = 0;
+                          foreach ($dummyDb['pesanan'] as $psn) {
+                              if ($psn['idBarang'] == $idB && $psn['Tanggal'] >= $periodeAwal && $psn['Tanggal'] <= $periodeAkhir) {
+                                  $totJual += $psn['Jumlah'];
+                                  $jmlPesanan++;
+                                  if ($psn['Jumlah'] > $maxJualLap) {
+                                      $maxJualLap = $psn['Jumlah'];
+                                  }
+                              }
+                          }
                           
                           if ($jmlPesanan > 0) {
                               $avg_sale = round($totJual / $jmlPesanan, 2);
@@ -295,28 +301,17 @@ if ($dataLaporan) {
                               $max_sale = $brg['penjualan_maks'];
                           }
                           
-                          // 1. LEAD TIME DIKUNCI 2 HARI
-                          $lt = 2; 
-
-                          // 2. HITUNG SAFETY STOCK (SS)
+                          $lt = 2;
                           $safety_stock = ($max_sale - $avg_sale) * $lt;
-                          $safety_stock = $safety_stock < 0 ? 0 : round($safety_stock, 2); 
-                          
-                          // 3. HITUNG ROP
+                          $safety_stock = $safety_stock < 0 ? 0 : round($safety_stock, 2);
                           $rop = round(($avg_sale * $lt) + $safety_stock, 2);
-                          
-                          // 4. HITUNG JUMLAH PO AGAR MENCAPAI BATAS ROP
-                          // Rumus: ROP - Stok Fisik
-                          $rekomendasi_pesan = ceil($rop - $stokFisik); 
-
-                          // Jika hasil kurang dari 1 (artinya stok masih di atas ROP), default ke 0
+                          $rekomendasi_pesan = ceil($rop - $stokFisik);
                           if ($rekomendasi_pesan < 1) {
                               $rekomendasi_pesan = 0;
                           }
-                          // ============================================================
                       ?>
                           <option value="<?= $brg['idBarang']; ?>" data-supplier="<?= htmlspecialchars($brg['asalBarang']); ?>" data-jumlah="<?= $rekomendasi_pesan; ?>" data-satuan="<?= htmlspecialchars($brg['satuan']); ?>">
-                              <?= $brg['namaBarang']; ?> (Stok Tersisa: <?= $stokFisik; ?>)
+                              <?= htmlspecialchars($brg['namaBarang']); ?> (Stok Tersisa: <?= $stokFisik; ?>)
                           </option>
                       <?php } ?>
                   </select>
@@ -355,21 +350,15 @@ document.getElementById('pilihBarang').addEventListener('change', function() {
     var jumlahRekomendasi = parseInt(selectedOption.getAttribute('data-jumlah'));
     
     document.getElementById('infoSupplier').value = namaSupplier ? namaSupplier : 'Tidak ada supplier terdaftar';
-    
-    // Set nilai form input persis dengan angka notifikasi gudang
-    // Jika jumlahRekomendasi = 0 (karena stok berlimpah), ubah input jadi 1 sebagai default minimal form
     document.getElementById('jumlahPesanan').value = jumlahRekomendasi > 0 ? jumlahRekomendasi : 1;
     
-    // Tampilkan lencana info rekomendasi
     var badge = document.getElementById('badgeRekomendasi');
     badge.classList.remove('d-none'); 
     
     if (jumlahRekomendasi > 0) {
         badge.classList.replace('bg-secondary', 'bg-success');
-        // KATA 'Unit' DIGANTI MENJADI 'Tangkai'
         document.getElementById('angkaRekomendasi').innerText = jumlahRekomendasi + ' Tangkai';
     } else {
-        // Warning jika stok ternyata masih cukup
         badge.classList.replace('bg-success', 'bg-secondary');
         document.getElementById('angkaRekomendasi').innerText = '0 (Stok masih mencukupi / aman)';
     }

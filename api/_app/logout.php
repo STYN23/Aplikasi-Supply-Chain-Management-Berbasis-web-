@@ -1,6 +1,5 @@
 <?php
-session_start();
-session_destroy(); // Menghapus semua data sesi (role, nama, dll)
-header("Location: login.php"); // Mengarahkan kembali ke halaman login
+require_once __DIR__ . '/koneksi.php';
+scmbrom_clear_session();
+header("Location: login.php");
 exit;
-?>

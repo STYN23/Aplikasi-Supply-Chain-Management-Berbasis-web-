@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/koneksi.php';
 
 if (!isset($_SESSION['role'])) {
     header("Location: login.php");
@@ -9,39 +9,50 @@ if (!isset($_SESSION['role'])) {
 $nama_user = $_SESSION['nama'] ?? 'Pengguna';
 $role_user = $_SESSION['role'];
 
-require __DIR__ . '/koneksi.php';
-
 // Menghitung Total Barang & Stok
-$queryBarang = mysqli_query($koneksi, "SELECT COUNT(idBarang) AS jenis_barang, SUM(stok) AS total_stok FROM barang");
-$dataBarang = mysqli_fetch_assoc($queryBarang);
+$jenis_barang = count($dummyDb['barang']);
+$total_stok   = array_sum(array_column($dummyDb['barang'], 'stok'));
+$dataBarang   = ['jenis_barang' => $jenis_barang, 'total_stok' => $total_stok];
 
 // Menghitung Total Pesanan
-$queryPesanan = mysqli_query($koneksi, "SELECT COUNT(idPesanan) AS total_pesanan FROM pesanan");
-$dataPesanan = mysqli_fetch_assoc($queryPesanan);
+$dataPesanan = ['total_pesanan' => count($dummyDb['pesanan'])];
 
 // Menghitung Total PO
-$queryPO = mysqli_query($koneksi, "SELECT COUNT(idPO) AS total_po FROM purchaseorder");
-$dataPO = mysqli_fetch_assoc($queryPO);
+$dataPO = ['total_po' => count($dummyDb['purchaseorder'])];
 
+// Barang kritis (stok <= batas_rop)
+$kritisList = array_values(array_filter($dummyDb['barang'], fn($b) => $b['stok'] <= $b['batas_rop']));
+$jumlahKritis = count($kritisList);
 
-$queryKritis = mysqli_query($koneksi, "SELECT namaBarang, stok, batas_rop FROM barang WHERE stok <= batas_rop");
-$jumlahKritis = mysqli_num_rows($queryKritis);
+// 1. Preview Stok (Hanya Staf Gudang) - urut stok ASC LIMIT 5
+$stokGudangList = $dummyDb['barang'];
+usort($stokGudangList, fn($a, $b) => $a['stok'] <=> $b['stok']);
+$stokGudangList = array_slice($stokGudangList, 0, 5);
 
+// 2. Preview Pesanan (Hanya Marketing) - urut idPesanan DESC LIMIT 5
+$pesananTerbaruList = $dummyDb['pesanan'];
+usort($pesananTerbaruList, fn($a, $b) => $b['idPesanan'] <=> $a['idPesanan']);
+$pesananTerbaruList = array_slice($pesananTerbaruList, 0, 5);
 
-// 1. Preview Stok (Hanya Staf Gudang)
-$queryStokGudang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok, batas_rop FROM barang ORDER BY stok ASC LIMIT 5");
+// 3. Preview Pembayaran PO (Hanya Staf Keuangan) - urut idPO DESC LIMIT 5
+$pembayaranTerbaruList = $dummyDb['purchaseorder'];
+usort($pembayaranTerbaruList, fn($a, $b) => $b['idPO'] <=> $a['idPO']);
+$pembayaranTerbaruList = array_slice($pembayaranTerbaruList, 0, 5);
 
-// 2. Preview Pesanan (Hanya Marketing) 
-$queryPesananTerbaru = mysqli_query($koneksi, "SELECT idPesanan, nama_kastamer, Tanggal, Status FROM pesanan ORDER BY idPesanan DESC LIMIT 5");
-
-// 3. Preview Pembayaran PO (Hanya Staf Keuangan)
-$queryPembayaranTerbaru = mysqli_query($koneksi, "SELECT idPO, tanggalPO, namaSupplier, jumlah, status_po FROM purchaseorder ORDER BY idPO DESC LIMIT 5");
-
-// 4. Laporan Eksekutif PO (Hanya Manajer)
-$queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumlah, po.namaSupplier, po.status, b.namaBarang 
-                                          FROM purchaseorder po 
-                                          LEFT JOIN barang b ON po.idBarang = b.idBarang 
-                                          WHERE po.status = 'Pending' ORDER BY po.idPO DESC LIMIT 5");
+// 4. Laporan Eksekutif PO Pending (Hanya Manajer) - urut idPO DESC LIMIT 5
+$poPendingList = [];
+$poSorted = $dummyDb['purchaseorder'];
+usort($poSorted, fn($a, $b) => $b['idPO'] <=> $a['idPO']);
+foreach ($poSorted as $po) {
+    if (($po['status'] ?? '') === 'Pending') {
+        $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $po['idBarang']);
+        $po['namaBarang'] = $brg['namaBarang'] ?? '-';
+        $poPendingList[] = $po;
+        if (count($poPendingList) >= 5) {
+            break;
+        }
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -132,18 +143,18 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
         <nav class="navbar navbar-expand bg-white shadow-sm px-4 py-3">
             <div class="d-flex align-items-center">
                 <h5 class="mb-0 fw-bold text-dark">Sistem Informasi SCM</h5>
+                <span class="badge bg-secondary ms-2">Mode Demo Dummy</span>
             </div>
             <div class="ms-auto d-flex align-items-center">
                 <div class="me-3 text-end">
                     <div class="fw-bold text-dark" style="font-size: 14px;"><?= htmlspecialchars($nama_user); ?></div>
-                    <div class="text-success fw-bold" style="font-size: 12px;"><?= $role_user; ?></div>
+                    <div class="text-success fw-bold" style="font-size: 12px;"><?= htmlspecialchars($role_user); ?></div>
                 </div>
                 <img src="https://ui-avatars.com/api/?name=<?= urlencode($nama_user); ?>&background=20c997&color=fff" alt="User" class="rounded-circle" width="40" height="40">
             </div>
         </nav>
 
         <div class="container-fluid p-4">
-            
             
             <?php if (($role_user == 'Manajer' || $role_user == 'Marketing') && $jumlahKritis > 0) { ?>
                 <div class="alert alert-danger shadow-sm border-0 border-start border-danger border-5 pulse-alert mb-4" role="alert">
@@ -152,8 +163,8 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                             <h5 class="fw-bold mb-1 text-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>Permintaan Restock dari Gudang!</h5>
                             <p class="mb-2 text-dark">Terdapat <strong><?= $jumlahKritis; ?> jenis barang</strong> yang telah menyentuh batas minimum (Reorder Point):</p>
                             <ul class="mb-0 fw-bold text-dark">
-                                <?php while($kritis = mysqli_fetch_assoc($queryKritis)) { ?>
-                                    <li><?= $kritis['namaBarang']; ?> <span class="text-danger">(Sisa: <?= $kritis['stok']; ?> Unit)</span></li>
+                                <?php foreach ($kritisList as $kritis) { ?>
+                                    <li><?= htmlspecialchars($kritis['namaBarang']); ?> <span class="text-danger">(Sisa: <?= $kritis['stok']; ?> Unit)</span></li>
                                 <?php } ?>
                             </ul>
                         </div>
@@ -172,14 +183,13 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                 <div class="col-12">
                     <div class="card bg-success text-white border-0 shadow-sm" style="border-radius: 12px; background: linear-gradient(45deg, #198754, #20c997);">
                         <div class="card-body p-4">
-                            <h4 class="fw-bold">Dashboard <?= $role_user; ?></h4>
-                            <p class="mb-0">Selamat datang di SCM PT. Bromelia Indah. Berikut adalah ringkasan informasi sistem secara real-time.</p>
+                            <h4 class="fw-bold">Dashboard <?= htmlspecialchars($role_user); ?></h4>
+                            <p class="mb-0">Selamat datang di SCM PT. Bromelia Indah. Berikut adalah ringkasan informasi sistem (data simulasi dummy).</p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <
             <div class="row g-4 mb-4">
                 <div class="col-md-6 col-lg-3">
                     <div class="card widget-card bg-white h-100">
@@ -232,7 +242,6 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
 
             <div class="row">
                 
-                
                 <?php if ($role_user == 'Manajer') { ?>
                 <div class="col-12 mb-4">
                     <div class="card border-0 shadow-sm border-top border-primary border-4">
@@ -255,14 +264,14 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                     </thead>
                                     <tbody>
                                         <?php 
-                                        if (mysqli_num_rows($queryPOPending) > 0) {
-                                            while($po = mysqli_fetch_assoc($queryPOPending)) { 
+                                        if (count($poPendingList) > 0) {
+                                            foreach ($poPendingList as $po) { 
                                         ?>
                                         <tr>
                                             <td class="fw-bold">PO-00<?= $po['idPO']; ?></td>
-                                            <td><?= $po['tanggalPO']; ?></td>
-                                            <td class="text-start fw-bold text-dark"><?= $po['namaBarang']; ?></td>
-                                            <td><?= $po['namaSupplier']; ?></td>
+                                            <td><?= htmlspecialchars($po['tanggalPO']); ?></td>
+                                            <td class="text-start fw-bold text-dark"><?= htmlspecialchars($po['namaBarang']); ?></td>
+                                            <td><?= htmlspecialchars($po['namaSupplier']); ?></td>
                                             <td class="fw-bold text-primary"><?= $po['jumlah']; ?> Unit</td>
                                             <td><span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Butuh Persetujuan Anda</span></td>
                                         </tr>
@@ -275,7 +284,6 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                 </div>
                 <?php } ?>
 
-                
                 <?php if ($role_user == 'Staf Gudang') { ?>
                 <div class="col-12 mb-4">
                     <div class="card border-0 shadow-sm border-top border-success border-4">
@@ -298,9 +306,8 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                     <tbody>
                                         <?php 
                                         $no = 1;
-                                        if($queryStokGudang) {
-                                            while($stokGudang = mysqli_fetch_assoc($queryStokGudang)) { 
-                                                $badge = ($stokGudang['stok'] <= $stokGudang['batas_rop']) ? '<span class="badge bg-danger rounded-pill px-3">Kritis</span>' : '<span class="badge bg-success rounded-pill px-3">Aman</span>';
+                                        foreach ($stokGudangList as $stokGudang) { 
+                                            $badge = ($stokGudang['stok'] <= $stokGudang['batas_rop']) ? '<span class="badge bg-danger rounded-pill px-3">Kritis</span>' : '<span class="badge bg-success rounded-pill px-3">Aman</span>';
                                         ?>
                                         <tr>
                                             <td><?= $no++; ?></td>
@@ -309,7 +316,7 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                             <td><?= $stokGudang['batas_rop']; ?></td>
                                             <td><?= $badge; ?></td>
                                         </tr>
-                                        <?php } } ?>
+                                        <?php } ?>
                                     </tbody>
                                 </table>
                             </div>
@@ -318,7 +325,6 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                 </div>
                 <?php } ?>
 
-                
                 <?php if ($role_user == 'Marketing') { ?>
                 <div class="col-12 mb-4">
                     <div class="card border-0 shadow-sm border-top border-info border-4">
@@ -341,11 +347,10 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                     <tbody>
                                         <?php 
                                         $no = 1;
-                                        if($queryPesananTerbaru) {
-                                            while($psn = mysqli_fetch_assoc($queryPesananTerbaru)) { 
-                                                $badgePsn = 'bg-warning text-dark';
-                                                if($psn['Status'] == 'Selesai') $badgePsn = 'bg-success';
-                                                if($psn['Status'] == 'Dibatalkan') $badgePsn = 'bg-danger';
+                                        foreach ($pesananTerbaruList as $psn) { 
+                                            $badgePsn = 'bg-warning text-dark';
+                                            if($psn['Status'] == 'Selesai') $badgePsn = 'bg-success';
+                                            if($psn['Status'] == 'Dibatalkan') $badgePsn = 'bg-danger';
                                         ?>
                                         <tr>
                                             <td><?= $no++; ?></td>
@@ -354,7 +359,7 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                             <td><?= htmlspecialchars($psn['Tanggal']); ?></td>
                                             <td><span class="badge <?= $badgePsn; ?>"><?= htmlspecialchars($psn['Status']); ?></span></td>
                                         </tr>
-                                        <?php } } ?>
+                                        <?php } ?>
                                     </tbody>
                                 </table>
                             </div>
@@ -363,9 +368,6 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                 </div>
                 <?php } ?>
 
-                <!-- ======================================================== -->
-                <!-- 4. DASHBOARD KHUSUS STAF KEUANGAN -->
-                <!-- ======================================================== -->
                 <?php if ($role_user == 'Staf Keuangan') { ?>
                 <div class="col-12 mb-4">
                     <div class="card border-0 shadow-sm border-top border-warning border-4">
@@ -388,9 +390,8 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                     <tbody>
                                         <?php 
                                         $no = 1;
-                                        if($queryPembayaranTerbaru) {
-                                            while($pay = mysqli_fetch_assoc($queryPembayaranTerbaru)) { 
-                                                $badgePay = $pay['status_po'] == 'Dibayar Lunas' ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger pulse-alert">Belum Dibayar</span>';
+                                        foreach ($pembayaranTerbaruList as $pay) { 
+                                            $badgePay = $pay['status_po'] == 'Dibayar Lunas' ? '<span class="badge bg-success">Lunas</span>' : ($pay['status_po'] == 'Selesai' ? '<span class="badge bg-primary">Selesai</span>' : '<span class="badge bg-danger pulse-alert">Belum Dibayar</span>');
                                         ?>
                                         <tr>
                                             <td><?= $no++; ?></td>
@@ -399,7 +400,7 @@ $queryPOPending = mysqli_query($koneksi, "SELECT po.idPO, po.tanggalPO, po.jumla
                                             <td class="fw-bold"><?= $pay['jumlah']; ?> Unit</td>
                                             <td><?= $badgePay; ?></td>
                                         </tr>
-                                        <?php } } ?>
+                                        <?php } ?>
                                     </tbody>
                                 </table>
                             </div>

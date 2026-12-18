@@ -1,29 +1,25 @@
 <?php
-session_start();
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Manajer' && $_SESSION['role'] != 'Marketing')) {
     echo "<script>alert('Akses Ditolak!'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
-// Ambil ID Laporan dari URL
-$idLaporan = $_GET['id'] ?? 0;
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE idLaporan = '$idLaporan'");
-$dataLaporan = mysqli_fetch_assoc($queryLaporan);
+$idLaporan   = $_GET['id'] ?? 0;
+$dataLaporan = scmbrom_find_by_id($dummyDb['laporan'], 'idLaporan', $idLaporan);
 
 if (!$dataLaporan) {
     echo "<script>alert('Data laporan tidak ditemukan!'); window.location='laporan.php';</script>";
     exit;
 }
 
-$jenis = $dataLaporan['jenis'];
-$periodeAwal = $dataLaporan['periodeAwal'];
+$jenis        = $dataLaporan['jenis'];
+$periodeAwal  = $dataLaporan['periodeAwal'];
 $periodeAkhir = $dataLaporan['periodeAkhir'];
 
-// Menghitung Jumlah Hari Laporan (Untuk Informasi di Header)
 $selisih_detik = strtotime($periodeAkhir) - strtotime($periodeAwal);
-$total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
+$total_hari    = floor($selisih_detik / (60 * 60 * 24)) + 1;
 ?>
 
 <!DOCTYPE html>
@@ -31,7 +27,7 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cetak <?= $jenis; ?> - PT. Bromelia Indah</title>
+    <title>Cetak <?= htmlspecialchars($jenis); ?> - PT. Bromelia Indah</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { background-color: #ffffff; color: #000; font-family: 'Segoe UI', Tahoma, sans-serif; }
@@ -46,23 +42,25 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
 <body onload="window.print()">
 
 <div class="container my-4">
-    <!-- Tombol Kembali / Print -->
     <div class="d-flex justify-content-between align-items-center mb-4 no-print">
         <a href="laporan.php" class="btn btn-secondary btn-sm">Kembali</a>
         <button onclick="window.print()" class="btn btn-dark btn-sm fw-bold">Cetak Dokumen</button>
     </div>
 
-    <!-- Kop Surat / Header Laporan -->
     <div class="text-center border-bottom border-2 border-dark pb-3 mb-4">
         <h3 class="fw-bold text-uppercase mb-1">PT. BROMELIA INDAH</h3>
         <p class="text-muted mb-2">Divisi Supply Chain Management (SCM)</p>
-        <h4 class="fw-bold mt-3 text-dark text-decoration-underline"><?= mb_strtoupper($jenis); ?></h4>
+        <h4 class="fw-bold mt-3 text-dark text-decoration-underline"><?= mb_strtoupper(htmlspecialchars($jenis)); ?></h4>
         <p class="mb-0 fw-bold">Periode: <?= date('d M Y', strtotime($periodeAwal)); ?> s/d <?= date('d M Y', strtotime($periodeAkhir)); ?> (<?= $total_hari; ?> Hari)</p>
     </div>
 
-    <!-- KONTEN UNTUK LAPORAN TRANSAKSI PESANAN -->
     <?php if ($jenis == 'Laporan Transaksi Pesanan') { ?>
-        
+        <?php
+        $transaksiPeriode = array_values(array_filter($dummyDb['pesanan'], function ($p) use ($periodeAwal, $periodeAkhir) {
+            return $p['Tanggal'] >= $periodeAwal && $p['Tanggal'] <= $periodeAkhir;
+        }));
+        usort($transaksiPeriode, fn($a, $b) => strcmp($a['Tanggal'], $b['Tanggal']));
+        ?>
         <h6 class="fw-bold mb-3 text-uppercase text-secondary">A. Rincian Data Transaksi</h6>
         <table class="table table-bordered table-sm align-middle text-center mb-5">
             <thead>
@@ -78,12 +76,12 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
             </thead>
             <tbody>
                 <?php 
-                $qTrans = mysqli_query($koneksi, "SELECT p.*, b.namaBarang FROM pesanan p LEFT JOIN barang b ON p.idBarang = b.idBarang WHERE p.Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir' ORDER BY p.Tanggal ASC");
                 $no = 1;
                 $grand_total = 0;
 
-                if (mysqli_num_rows($qTrans) > 0) {
-                    while ($row = mysqli_fetch_assoc($qTrans)) {
+                if (count($transaksiPeriode) > 0) {
+                    foreach ($transaksiPeriode as $row) {
+                        $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $row['idBarang']);
                         $grand_total += $row['Jumlah'];
                 ?>
                 <tr>
@@ -91,9 +89,9 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
                     <td>TRX-00<?= $row['idPesanan']; ?></td>
                     <td><?= date('d/m/Y', strtotime($row['Tanggal'])); ?></td>
                     <td><?= htmlspecialchars($row['nama_kastamer']); ?></td>
-                    <td class="text-start"><?= htmlspecialchars($row['namaBarang']); ?></td>
+                    <td class="text-start"><?= htmlspecialchars($brg['namaBarang'] ?? '-'); ?></td>
                     <td class="fw-bold"><?= $row['Jumlah']; ?></td>
-                    <td><?= $row['Status']; ?></td>
+                    <td><?= htmlspecialchars($row['Status']); ?></td>
                 </tr>
                 <?php } } else { echo "<tr><td colspan='7' class='py-3'>Belum ada transaksi di periode ini.</td></tr>"; } ?>
             </tbody>
@@ -108,7 +106,6 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
             <?php } ?>
         </table>
 
-        <!-- TABEL ANALISIS ROP & SAFETY STOCK -->
         <h6 class="fw-bold mb-3 text-uppercase text-secondary">B. Rekapitulasi Analisis (Dasar Hitung ROP & Safety Stock)</h6>
         <table class="table table-bordered table-sm align-middle text-center">
             <thead>
@@ -125,59 +122,43 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
             </thead>
             <tbody>
                 <?php
-                $queryRekap = "
-                    SELECT 
-                        b.namaBarang,
-                        r.total_terjual,
-                        r.jumlah_pesanan,
-                        r.maks_pesanan
-                    FROM (
-                        SELECT 
-                            idBarang, 
-                            SUM(Jumlah) as total_terjual, 
-                            COUNT(*) as jumlah_pesanan,
-                            MAX(Jumlah) as maks_pesanan
-                        FROM pesanan
-                        WHERE Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'
-                        GROUP BY idBarang
-                    ) r
-                    JOIN barang b ON r.idBarang = b.idBarang
-                    ORDER BY r.total_terjual DESC
-                ";
-                
-                $resRekap = mysqli_query($koneksi, $queryRekap);
+                $rekapMap = [];
+                foreach ($transaksiPeriode as $p) {
+                    $idB = $p['idBarang'];
+                    if (!isset($rekapMap[$idB])) {
+                        $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $idB);
+                        $rekapMap[$idB] = [
+                            'namaBarang'     => $brg['namaBarang'] ?? '-',
+                            'total_terjual'  => 0,
+                            'jumlah_pesanan' => 0,
+                            'maks_pesanan'   => 0,
+                        ];
+                    }
+                    $rekapMap[$idB]['total_terjual'] += $p['Jumlah'];
+                    $rekapMap[$idB]['jumlah_pesanan']++;
+                    if ($p['Jumlah'] > $rekapMap[$idB]['maks_pesanan']) {
+                        $rekapMap[$idB]['maks_pesanan'] = $p['Jumlah'];
+                    }
+                }
+                $rekapList = array_values($rekapMap);
+                usort($rekapList, fn($a, $b) => $b['total_terjual'] <=> $a['total_terjual']);
+
                 $no = 1;
-                
-                if (mysqli_num_rows($resRekap) > 0) {
-                    while ($rekap = mysqli_fetch_assoc($resRekap)) {
+                if (count($rekapList) > 0) {
+                    foreach ($rekapList as $rekap) {
                         $tot = $rekap['total_terjual'];
                         $jml = $rekap['jumlah_pesanan'];
-                        
-                        // Hitung Rata-rata per Pesanan dengan 2 desimal (Contoh: 28.33)
                         $rata_rata = ($jml > 0) ? round($tot / $jml, 2) : 0;
-                        
-                        $max_sale = $rekap['maks_pesanan'];
-                        
-                        // ==========================================
-                        // LT DIBUAT FIX 2 HARI
-                        // ==========================================
-                        $lt = 2; // Lead Time dikunci 2 hari
-                        
-                        // ==========================================
-                        // RUMUS FIX SESUAI DENGAN PERHITUNGAN MANUAL
-                        // ==========================================
-                        // 1. SS = (Penjualan Maksimum - Penjualan Rata-rata) x LT
+                        $max_sale  = $rekap['maks_pesanan'];
+                        $lt = 2;
+
                         $safety_stock = ($max_sale - $rata_rata) * $lt;
                         $safety_stock = $safety_stock < 0 ? 0 : round($safety_stock, 2);
-                        
-                        // 2. ROP = (Penjualan Rata-rata x LT) + SS
-                        $rop = ($rata_rata * $lt) + $safety_stock;
-                        $rop = round($rop, 2);
+                        $rop = round(($rata_rata * $lt) + $safety_stock, 2);
 
-                        // Format angka agar menggunakan koma (,) untuk desimal sesuai standar penulisan yang diminta
-                        $rata_rata_indo = str_replace('.', ',', $rata_rata);
+                        $rata_rata_indo    = str_replace('.', ',', $rata_rata);
                         $safety_stock_indo = str_replace('.', ',', $safety_stock);
-                        $rop_indo = str_replace('.', ',', $rop);
+                        $rop_indo          = str_replace('.', ',', $rop);
                 ?>
                 <tr>
                     <td><?= $no++; ?></td>
@@ -193,37 +174,50 @@ $total_hari = floor($selisih_detik / (60 * 60 * 24)) + 1;
             </tbody>
         </table>
         
-        <!-- Penjelasan Rumus di Bawah Tabel -->
         <p class="small text-dark mt-2 mb-0"><strong>Keterangan Rumus SCM:</strong></p>
-        <p class="small text-muted mt-1 mb-1">
-            * $SS = (\text{Penjualan Maksimum} - \text{Penjualan Rata-rata}) \times LT$
-        </p>
-        <p class="small text-muted mt-0">
-            * $ROP = (\text{Penjualan Rata-rata} \times LT) + SS$
-        </p>
+        <p class="small text-muted mt-1 mb-1">* SS = (Penjualan Maksimum - Penjualan Rata-rata) × LT</p>
+        <p class="small text-muted mt-0">* ROP = (Penjualan Rata-rata × LT) + SS</p>
 
-    <!-- KONTEN UNTUK LAPORAN PERSEDIAAN / PO -->
     <?php } else { ?>
         
         <table class="table table-bordered table-sm align-middle text-center">
             <thead>
                 <tr>
                     <th>No</th>
-                    <th class="text-start">Keterangan / Nama Barang</th>
+                    <th>No. PO</th>
+                    <th class="text-start">Nama Barang</th>
+                    <th>Supplier</th>
                     <th>Tanggal</th>
-                    <th>Status / Info</th>
+                    <th>Jumlah</th>
+                    <th>Status</th>
                 </tr>
             </thead>
             <tbody>
+                <?php
+                $no = 1;
+                if (count($dummyDb['purchaseorder']) > 0) {
+                    foreach ($dummyDb['purchaseorder'] as $po) {
+                        $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $po['idBarang']);
+                ?>
                 <tr>
-                    <td colspan="4" class="py-4 text-center">Tampilan Dokumen untuk kategori <strong><?= $jenis; ?></strong> tercatat di sistem.</td>
+                    <td><?= $no++; ?></td>
+                    <td>PO-00<?= $po['idPO']; ?></td>
+                    <td class="text-start"><?= htmlspecialchars($brg['namaBarang'] ?? '-'); ?></td>
+                    <td><?= htmlspecialchars($po['namaSupplier']); ?></td>
+                    <td><?= htmlspecialchars($po['tanggalPO']); ?></td>
+                    <td class="fw-bold"><?= $po['jumlah']; ?></td>
+                    <td><?= htmlspecialchars($po['status']); ?></td>
                 </tr>
+                <?php } } else { ?>
+                <tr>
+                    <td colspan="7" class="py-4 text-center">Belum ada data Purchase Order.</td>
+                </tr>
+                <?php } ?>
             </tbody>
         </table>
         
     <?php } ?>
 
-    <!-- Tanda Tangan / Penutup -->
     <div class="row mt-5 pt-4">
         <div class="col-8"></div>
         <div class="col-4 text-center">

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/koneksi.php';
 // Jika pengguna sudah login, langsung arahkan ke index.php (Dashboard)
 if (isset($_SESSION['role'])) {
     header("Location: index.php");
@@ -13,7 +13,7 @@ if (isset($_SESSION['role'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login SCM - PT. Bromelia Indah</title>
-    <link rel="icon" href="Brom1.png" type="image/png">
+    <link rel="icon" href="assets/Brom.png" type="image/png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
           body {
@@ -28,7 +28,7 @@ if (isset($_SESSION['role'])) {
             border: none;
         }
         .login-header {
-            background-color: #ffffff; /* Warna hijau success Bootstrap */
+            background-color: #ffffff;
             color: white;
             border-top-left-radius: 15px;
             border-top-right-radius: 15px;
@@ -37,16 +37,14 @@ if (isset($_SESSION['role'])) {
         }
     </style>
 </head>
-<body class="d-flex align-items-center" style="height: 100vh;">
+<body class="d-flex align-items-center py-4">
 
 <div class="container">
     <div class="row justify-content-center">
         <div class="col-md-5 col-lg-4">
             <div class="card login-card">
-                <div class="login-header">
-                    <img src="assets/Brom.png" alt="Logo Bromelia Indah" class="mb-3" style="max-width: 120px;">
-                    <h4 class="mb-1 fw-bold"></h4>
-                    <small></small>
+                <div class="login-header pt-3">
+                    <img src="assets/Brom.png" alt="Logo Bromelia Indah" class="mb-2" style="max-width: 120px;">
                 </div>
                 <div class="card-body p-4">
                     <form action="proses_login.php" method="POST">
@@ -60,10 +58,20 @@ if (isset($_SESSION['role'])) {
                         </div>
                         <button type="submit" class="btn btn-success w-100 fw-bold py-2">Masuk ke Sistem</button>
                     </form>
-                
+
+                    <div class="mt-3 p-2 bg-light rounded border small text-muted">
+                        <div class="fw-bold text-dark mb-1">Akun Demo (Mode Dummy):</div>
+                        <div>• Marketing: <code>fulan21</code> / <code>12345</code></div>
+                        <div>• Staf Gudang: <code>fulan23</code> / <code>12345</code></div>
+                        <div>• Manajer: <code>manajer2</code> / <code>12345</code></div>
+                        <div>• Staf Keuangan: <code>keuangan1</code> / <code>12345</code></div>
+                    </div>
+
+                    <div class="text-center mt-3">
+                        <small class="text-muted">Belum punya akun? <a href="register.php" class="text-success fw-bold text-decoration-none">Daftar</a></small>
+                    </div>
+                </div>
             </div>
-            <div class="text-center mt-3 text-muted small">
-                
         </div>
     </div>
 </div>

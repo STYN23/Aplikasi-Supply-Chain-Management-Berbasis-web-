@@ -1,58 +1,57 @@
 <?php
-session_start();
-// Validasi Hak Akses
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Marketing' && $_SESSION['role'] != 'Manajer')) {
     echo "<script>alert('Akses Ditolak! Anda tidak memiliki wewenang untuk membuka modul Pesanan.'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
 // ==========================================
 // LOGIKA UNTUK MENAMBAH PESANAN BARU
 // ==========================================
 if (isset($_POST['simpan_pesanan'])) {
-    $nama_kastamer = mysqli_real_escape_string($koneksi, $_POST['nama_kastamer']); // Tambahan Data Sesuai SQL
-    $idBarang = $_POST['idBarang'];
-    $jumlah = $_POST['jumlah'];
-    $idMarketing = $_SESSION['id_user']; 
-    $tanggal = date('Y-m-d'); 
-    $status = "Diproses";
+    $nama_kastamer = trim($_POST['nama_kastamer'] ?? '');
+    $idBarang      = (int) ($_POST['idBarang'] ?? 0);
+    $jumlah        = (int) ($_POST['jumlah'] ?? 0);
+    $idMarketing   = $_SESSION['id_user'] ?? 1;
+    $tanggal       = date('Y-m-d');
+    $status        = "Diproses";
 
-    // 1. Cek Ketersediaan Stok Terlebih Dahulu
-    $cekStok = mysqli_query($koneksi, "SELECT stok FROM barang WHERE idBarang='$idBarang'");
-    $dataStok = mysqli_fetch_assoc($cekStok);
+    $foundIndex = null;
+    foreach ($dummyDb['barang'] as $idx => $b) {
+        if ((int) $b['idBarang'] === $idBarang) {
+            $foundIndex = $idx;
+            break;
+        }
+    }
 
-    if ($dataStok['stok'] >= $jumlah) {
-        // Jika stok cukup, Insert Pesanan (termasuk nama_kastamer) & Update Stok
-        $queryInsert = "INSERT INTO pesanan (idBarang, idMarketing, Tanggal, Jumlah, Status, nama_kastamer) 
-                        VALUES ('$idBarang', '$idMarketing', '$tanggal', '$jumlah', '$status', '$nama_kastamer')";
-        $queryUpdate = "UPDATE barang SET stok = stok - $jumlah WHERE idBarang='$idBarang'";
-        
-        if (mysqli_query($koneksi, $queryInsert) && mysqli_query($koneksi, $queryUpdate)) {
-            echo "<script>alert('Berhasil! Pesanan atas nama $nama_kastamer dicatat dan stok gudang dikurangi.'); window.location='pesanan.php';</script>";
+    if ($foundIndex !== null && $dummyDb['barang'][$foundIndex]['stok'] >= $jumlah && $jumlah > 0) {
+        $dummyDb['pesanan'][] = [
+            'idPesanan'     => scmbrom_next_id($dummyDb['pesanan'], 'idPesanan'),
+            'idBarang'      => $idBarang,
+            'idMarketing'   => $idMarketing,
+            'Tanggal'       => $tanggal,
+            'Jumlah'        => $jumlah,
+            'Status'        => $status,
+            'nama_kastamer' => $nama_kastamer,
+        ];
+        $dummyDb['barang'][$foundIndex]['stok'] -= $jumlah;
+
+        if (scmbrom_db_save($dummyDb)) {
+            $namaEsc = htmlspecialchars($nama_kastamer, ENT_QUOTES);
+            echo "<script>alert('Berhasil! Pesanan atas nama $namaEsc dicatat dan stok gudang dikurangi.'); window.location='pesanan.php';</script>";
         } else {
-            echo "<script>alert('Gagal mencatat pesanan sistem error!');</script>";
+            echo "<script>alert('Gagal mencatat pesanan!');</script>";
         }
     } else {
-        // Jika stok kurang
         echo "<script>alert('Gagal! Stok barang tidak mencukupi untuk pesanan ini.'); window.location='pesanan.php';</script>";
     }
 }
 
-// ==========================================
-// MENGAMBIL DATA UNTUK DITAMPILKAN
-// ==========================================
-// Mengambil data pesanan beserta nama kastamer
-$query = "SELECT p.idPesanan, p.Tanggal, p.Jumlah, p.Status, p.nama_kastamer, b.namaBarang, m.namaMarketing 
-          FROM pesanan p
-          LEFT JOIN barang b ON p.idBarang = b.idBarang
-          LEFT JOIN marketing m ON p.idMarketing = m.idMarketing
-          ORDER BY p.idPesanan DESC";
-$result = mysqli_query($koneksi, $query);
+$daftarPesanan = $dummyDb['pesanan'];
+usort($daftarPesanan, fn($a, $b) => $b['idPesanan'] <=> $a['idPesanan']);
 
-// Mengambil data barang untuk pilihan di form
-$queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM barang WHERE stok > 0");
+$barangTersedia = array_values(array_filter($dummyDb['barang'], fn($b) => $b['stok'] > 0));
 ?>
 
 <!DOCTYPE html>
@@ -99,7 +98,7 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
                         <tr>
                             <th>No. Transaksi</th>
                             <th>Tanggal</th>
-                            <th>Nama Pelanggan</th> <!-- Tambahan Sesuai SQL -->
+                            <th>Nama Pelanggan</th>
                             <th>Produk Dipesan</th>
                             <th>Jumlah</th>
                             <th>PIC Marketing</th>
@@ -108,8 +107,10 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
                     </thead>
                     <tbody>
                         <?php 
-                        if (mysqli_num_rows($result) > 0) {
-                            while ($row = mysqli_fetch_assoc($result)) { 
+                        if (count($daftarPesanan) > 0) {
+                            foreach ($daftarPesanan as $row) { 
+                                $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $row['idBarang']);
+                                $mkt = scmbrom_find_by_id($dummyDb['marketing'], 'idMarketing', $row['idMarketing']);
                                 $badgeColor = 'bg-warning text-dark';
                                 if($row['Status'] == 'Selesai') $badgeColor = 'bg-success';
                                 if($row['Status'] == 'Dibatalkan') $badgeColor = 'bg-danger';
@@ -118,9 +119,9 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
                             <td class="fw-bold text-secondary">TRX-00<?= $row['idPesanan']; ?></td>
                             <td><?= htmlspecialchars($row['Tanggal']); ?></td>
                             <td class="fw-bold text-dark"><?= htmlspecialchars($row['nama_kastamer'] ?? 'Tanpa Nama'); ?></td>
-                            <td><?= htmlspecialchars($row['namaBarang'] ?? 'Barang Dihapus'); ?></td>
+                            <td><?= htmlspecialchars($brg['namaBarang'] ?? 'Barang Dihapus'); ?></td>
                             <td class="fw-bold fs-5"><?= $row['Jumlah']; ?> <small class="fs-6 fw-normal text-muted">Unit</small></td>
-                            <td><i class="bi bi-person-fill text-muted me-1"></i> <?= htmlspecialchars($row['namaMarketing'] ?? '-'); ?></td>
+                            <td><i class="bi bi-person-fill text-muted me-1"></i> <?= htmlspecialchars($mkt['namaMarketing'] ?? '-'); ?></td>
                             <td>
                                 <span class="badge <?= $badgeColor; ?>"><?= htmlspecialchars($row['Status']); ?></span>
                             </td>
@@ -138,9 +139,7 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
     </div>
 </div>
 
-<!-- ========================================== -->
-<!-- MODAL TAMBAH PESANAN (SESUAI DATA SQL) -->
-<!-- ========================================== -->
+<!-- MODAL TAMBAH PESANAN -->
 <div class="modal fade" id="modalTambahPesanan" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -150,8 +149,6 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
       </div>
       <form action="pesanan.php" method="POST">
           <div class="modal-body">
-              
-              <!-- Input Nama Pelanggan (Sesuai Class Diagram: nama_kastamer) -->
               <div class="mb-3">
                   <label class="form-label fw-bold">Nama Pelanggan (Kastamer)</label>
                   <div class="input-group">
@@ -164,9 +161,9 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
                   <label class="form-label fw-bold">Barang yang Dipesan</label>
                   <select name="idBarang" class="form-select" required>
                       <option value="" selected disabled>-- Pilih Tanaman / Barang --</option>
-                      <?php while ($brg = mysqli_fetch_assoc($queryBarang)) { ?>
+                      <?php foreach ($barangTersedia as $brg) { ?>
                           <option value="<?= $brg['idBarang']; ?>">
-                              <?= $brg['namaBarang']; ?> (Sisa Stok: <?= $brg['stok']; ?>)
+                              <?= htmlspecialchars($brg['namaBarang']); ?> (Sisa Stok: <?= $brg['stok']; ?>)
                           </option>
                       <?php } ?>
                   </select>
@@ -179,7 +176,6 @@ $queryBarang = mysqli_query($koneksi, "SELECT idBarang, namaBarang, stok FROM ba
                       <span class="input-group-text">Unit</span>
                   </div>
               </div>
-
           </div>
           <div class="modal-footer">
               <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>

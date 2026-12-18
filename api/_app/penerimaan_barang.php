@@ -1,40 +1,43 @@
 <?php
-session_start();
-// Validasi Hak Akses: Hanya Staf Gudang dan Manajer
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Staf Gudang' && $_SESSION['role'] != 'Manajer')) {
     echo "<script>alert('Akses Ditolak! Modul ini khusus Staf Gudang.'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
 // ==========================================
 // LOGIKA STAF GUDANG MENERIMA BARANG MASUK
 // ==========================================
 if (isset($_POST['terima_barang'])) {
-    $idPO = $_POST['id_po'];
-    $idBarang = $_POST['id_barang'];
-    $jumlahPO = $_POST['jumlah'];
+    $idPO     = (int) ($_POST['id_po'] ?? 0);
+    $idBarang = (int) ($_POST['id_barang'] ?? 0);
+    $jumlahPO = (int) ($_POST['jumlah'] ?? 0);
 
-    // 1. Update penambahan stok fisik di tabel Barang (masuk ke data stok_barang.php)
-    $queryUpdateStok = "UPDATE barang SET stok = stok + $jumlahPO WHERE idBarang = '$idBarang'";
-    
-    // 2. Update status PO menjadi 'Selesai' (agar terkirim notifikasinya ke Staf Keuangan)
-    $queryUpdatePO = "UPDATE purchaseorder SET status = 'Selesai', status_po = 'Selesai' WHERE idPO = '$idPO'";
-    
-    if (mysqli_query($koneksi, $queryUpdateStok) && mysqli_query($koneksi, $queryUpdatePO)) {
+    foreach ($dummyDb['barang'] as &$brg) {
+        if ((int) $brg['idBarang'] === $idBarang) {
+            $brg['stok'] += $jumlahPO;
+        }
+    }
+    unset($brg);
+
+    foreach ($dummyDb['purchaseorder'] as &$po) {
+        if ((int) $po['idPO'] === $idPO) {
+            $po['status']    = 'Selesai';
+            $po['status_po'] = 'Selesai';
+        }
+    }
+    unset($po);
+
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('Barang berhasil diterima! Stok otomatis bertambah di data stok barang dan notifikasi dikirim ke Keuangan.'); window.location='penerimaan_barang.php';</script>";
     } else {
         echo "<script>alert('Terjadi kesalahan sistem saat memproses data.');</script>";
     }
 }
 
-// Mengambil data Surat PO 
-// Mengambil po.* memastikan kolom bukti_bayar ikut terpanggil
-$query = "SELECT po.*, b.namaBarang FROM purchaseorder po 
-          LEFT JOIN barang b ON po.idBarang = b.idBarang 
-          ORDER BY po.idPO DESC";
-$result = mysqli_query($koneksi, $query);
+$daftarPO = $dummyDb['purchaseorder'];
+usort($daftarPO, fn($a, $b) => $b['idPO'] <=> $a['idPO']);
 ?>
 
 <!DOCTYPE html>
@@ -72,29 +75,31 @@ $result = mysqli_query($koneksi, $query);
                             <th>Nama Supplier</th>
                             <th>Barang Masuk</th>
                             <th>Jumlah</th>
-                            <th>Dokumen Bukti Bayar</th> <!-- Kolom Baru -->
+                            <th>Dokumen Bukti Bayar</th>
                             <th>Status Saat Ini</th>
                             <th>Aksi Gudang</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php 
-                        if (mysqli_num_rows($result) > 0) {
-                            while ($row = mysqli_fetch_assoc($result)) { 
-                                // Ambil status dari database (mendukung status atau status_po)
+                        if (count($daftarPO) > 0) {
+                            foreach ($daftarPO as $row) { 
+                                $brg = scmbrom_find_by_id($dummyDb['barang'], 'idBarang', $row['idBarang']);
                                 $statusPO = $row['status_po'] ?? $row['status'] ?? 'Pending';
+                                $buktiHref = !empty($row['bukti_bayar'])
+                                    ? (str_starts_with($row['bukti_bayar'], 'data:') ? $row['bukti_bayar'] : 'uploads/' . $row['bukti_bayar'])
+                                    : '';
                         ?>
                         <tr>
                             <td class="fw-bold text-secondary">PO-00<?= $row['idPO']; ?></td>
-                            <td><?= $row['tanggalPO'] ?? $row['tanggal'] ?? '-'; ?></td>
-                            <td><i class="bi bi-truck text-muted me-1"></i> <?= htmlspecialchars($row['namaSupplier'] ?? $row['supplier'] ?? 'Supplier A'); ?></td>
-                            <td class="text-success fw-bold"><?= htmlspecialchars($row['namaBarang']); ?></td>
+                            <td><?= htmlspecialchars($row['tanggalPO'] ?? '-'); ?></td>
+                            <td><i class="bi bi-truck text-muted me-1"></i> <?= htmlspecialchars($row['namaSupplier'] ?? 'Supplier A'); ?></td>
+                            <td class="text-success fw-bold"><?= htmlspecialchars($brg['namaBarang'] ?? '-'); ?></td>
                             <td class="fs-5 fw-bold"><?= $row['jumlah']; ?> <small class="text-muted fs-6">Unit</small></td>
                             
-                            <!-- BAGIAN MENAMPILKAN BUKTI BAYAR DARI KEUANGAN -->
                             <td>
-                                <?php if (!empty($row['bukti_bayar'])) { ?>
-                                    <a href="uploads/<?= $row['bukti_bayar']; ?>" target="_blank" class="btn btn-sm btn-outline-info fw-bold">
+                                <?php if ($buktiHref !== '') { ?>
+                                    <a href="<?= htmlspecialchars($buktiHref); ?>" target="_blank" class="btn btn-sm btn-outline-info fw-bold">
                                         <i class="bi bi-file-earmark-text"></i> Lihat Bukti
                                     </a>
                                 <?php } else { ?>
@@ -114,10 +119,7 @@ $result = mysqli_query($koneksi, $query);
                                 <?php } ?>
                             </td>
                             <td>
-                                <?php 
-                                // Tombol Terima Barang HANYA BISA DIKLIK jika statusnya sudah 'Dibayar Lunas' (oleh Keuangan)
-                                if (($statusPO == 'Dibayar Lunas' || $statusPO == 'Disetujui Manajer') && $_SESSION['role'] == 'Staf Gudang') { 
-                                ?>
+                                <?php if (($statusPO == 'Dibayar Lunas' || $statusPO == 'Disetujui Manajer') && $_SESSION['role'] == 'Staf Gudang') { ?>
                                     <form action="penerimaan_barang.php" method="POST">
                                         <input type="hidden" name="id_po" value="<?= $row['idPO']; ?>">
                                         <input type="hidden" name="id_barang" value="<?= $row['idBarang']; ?>">

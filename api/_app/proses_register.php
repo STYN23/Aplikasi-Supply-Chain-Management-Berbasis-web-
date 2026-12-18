@@ -1,40 +1,47 @@
 <?php
-require __DIR__ . '/koneksi.php'; // Memanggil koneksi database
+require_once __DIR__ . '/koneksi.php';
 
-// Menangkap data dari formulir register
-$nama_lengkap = mysqli_real_escape_string($koneksi, $_POST['nama_lengkap']);
-$role = mysqli_real_escape_string($koneksi, $_POST['role']);
-$username = mysqli_real_escape_string($koneksi, $_POST['username']);
-$password = mysqli_real_escape_string($koneksi, $_POST['password']);
+$nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
+$role         = trim($_POST['role'] ?? '');
+$username     = trim($_POST['username'] ?? '');
+$password     = trim($_POST['password'] ?? '');
 
-$query = "";
+$saved = false;
 
-// Menentukan tabel dan nama kolom yang tepat sesuai dengan Role (Jabatan) yang dipilih
-if ($role == 'Marketing') {
-    // Memasukkan ke tabel Marketing
-    $query = "INSERT INTO marketing (namaMarketing, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
-    
-} elseif ($role == 'Staf Gudang') {
-    // Memasukkan ke tabel StaffGudang
-    $query = "INSERT INTO staffgudang (namaStaff, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
-    
-} elseif ($role == 'Manajer') {
-    // Memasukkan ke tabel Manajer
-    $query = "INSERT INTO manajer (namaManajer, username, password) VALUES ('$nama_lengkap', '$username', '$password')";
+if ($role === 'Marketing') {
+    $dummyDb['marketing'][] = [
+        'idMarketing'   => scmbrom_next_id($dummyDb['marketing'], 'idMarketing'),
+        'namaMarketing' => $nama_lengkap,
+        'username'      => $username,
+        'password'      => $password,
+    ];
+    $saved = scmbrom_db_save($dummyDb);
+} elseif ($role === 'Staf Gudang') {
+    $dummyDb['staffgudang'][] = [
+        'idStaff'   => scmbrom_next_id($dummyDb['staffgudang'], 'idStaff'),
+        'namaStaff' => $nama_lengkap,
+        'username'  => $username,
+        'password'  => $password,
+    ];
+    $saved = scmbrom_db_save($dummyDb);
+} elseif ($role === 'Manajer') {
+    $dummyDb['manajer'][] = [
+        'idManajer'   => scmbrom_next_id($dummyDb['manajer'], 'idManajer'),
+        'namaManajer' => $nama_lengkap,
+        'username'    => $username,
+        'password'    => $password,
+    ];
+    $saved = scmbrom_db_save($dummyDb);
 }
 
-// Mengeksekusi Query
-if (mysqli_query($koneksi, $query)) {
-    // Jika berhasil mendaftar, arahkan ke halaman Login
+if ($saved) {
     echo "<script>
             alert('Registrasi berhasil! Silakan login dengan akun baru Anda.');
             window.location='login.php';
           </script>";
 } else {
-    // Jika gagal
     echo "<script>
-            alert('Registrasi gagal! Terjadi kesalahan pada database.');
+            alert('Registrasi gagal! Role tidak valid.');
             window.location='register.php';
           </script>";
 }
-?>

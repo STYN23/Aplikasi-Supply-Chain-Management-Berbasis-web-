@@ -1,31 +1,39 @@
 <?php
-session_start();
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Staf Gudang' && $_SESSION['role'] != 'Manajer')) {
     echo "<script>alert('Akses Ditolak!'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-
 // ==========================================
 // LOGIKA SIMPAN BARANG BARU
 // ==========================================
 if (isset($_POST['simpan_barang'])) {
-    $namaBarang = mysqli_real_escape_string($koneksi, $_POST['namaBarang'] ?? '');
-    $kategori   = mysqli_real_escape_string($koneksi, $_POST['kategori'] ?? '');
-    $asalBarang = mysqli_real_escape_string($koneksi, $_POST['asalBarang'] ?? '-'); 
-    $stok       = $_POST['stok'] ?? 0;
-    $satuan     = mysqli_real_escape_string($koneksi, $_POST['satuan'] ?? 'Unit');
+    $namaBarang = trim($_POST['namaBarang'] ?? '');
+    $kategori   = trim($_POST['kategori'] ?? '');
+    $asalBarang = trim($_POST['asalBarang'] ?? '-');
+    $stok       = (int) ($_POST['stok'] ?? 0);
+    $satuan     = trim($_POST['satuan'] ?? 'Unit');
 
-    $penjualan_rata = $_POST['penjualan_rata'] ?? 0;
-    $penjualan_maks = $_POST['penjualan_maks'] ?? 0;
-    $lead_time_rata = $_POST['lead_time_rata'] ?? 0;
-    $lead_time_maks = $_POST['lead_time_maks'] ?? 0;
+    $penjualan_rata = (float) ($_POST['penjualan_rata'] ?? 0);
+    $penjualan_maks = (float) ($_POST['penjualan_maks'] ?? 0);
 
-    $queryInsert = "INSERT INTO barang (namaBarang, kategori, asalBarang, stok, batas_rop, penjualan_rata, penjualan_maks, lead_time_rata, lead_time_maks, satuan) 
-                    VALUES ('$namaBarang', '$kategori', '$asalBarang', '$stok', 0, '$penjualan_rata', '$penjualan_maks', '$lead_time_rata', '$lead_time_maks', '$satuan')";
-    
-    if (mysqli_query($koneksi, $queryInsert)) {
+    $dummyDb['barang'][] = [
+        'idBarang'       => scmbrom_next_id($dummyDb['barang'], 'idBarang'),
+        'namaBarang'     => $namaBarang,
+        'kategori'       => $kategori,
+        'asalBarang'     => $asalBarang,
+        'stok'           => $stok,
+        'batas_rop'      => 0,
+        'penjualan_rata' => $penjualan_rata,
+        'penjualan_maks' => $penjualan_maks,
+        'lead_time_rata' => 1,
+        'lead_time_maks' => 2,
+        'satuan'         => $satuan,
+    ];
+
+    if (scmbrom_db_save($dummyDb)) {
         echo "<script>alert('Produk baru berhasil ditambahkan!'); window.location='stok_barang.php';</script>";
     }
 }
@@ -33,36 +41,29 @@ if (isset($_POST['simpan_barang'])) {
 // ======================================================================
 // MENGAMBIL DATA LAPORAN SEBELUMNYA
 // ======================================================================
-$queryLaporan = mysqli_query($koneksi, "SELECT * FROM laporan WHERE jenis = 'Laporan Transaksi Pesanan' ORDER BY idLaporan DESC LIMIT 1");
-$dataLaporan = mysqli_fetch_assoc($queryLaporan);
-
-if ($dataLaporan) {
-    $periodeAwal = $dataLaporan['periodeAwal'];
-    $periodeAkhir = $dataLaporan['periodeAkhir'];
-    
-    $selisih_detik = strtotime($periodeAkhir) - strtotime($periodeAwal);
-    $total_hari_laporan = floor($selisih_detik / (60 * 60 * 24)) + 1;
-    
-    $infoLaporan = "Berdasarkan Laporan (" . date('d M Y', strtotime($periodeAwal)) . " s/d " . date('d M Y', strtotime($periodeAkhir)) . ")";
-} else {
-    $periodeAwal = date('Y-m-d', strtotime('-30 days'));
-    $periodeAkhir = date('Y-m-d');
-    $total_hari_laporan = 30;
-    $infoLaporan = "Berdasarkan Transaksi 30 Hari Terakhir";
-}
-
-// ======================================================================
-// AMBIL SEMUA DATA BARANG KE DALAM ARRAY 
-// ======================================================================
-$query = "SELECT * FROM barang ORDER BY idBarang DESC";
-$result = mysqli_query($koneksi, $query);
-
-$daftarBarang = [];
-if (mysqli_num_rows($result) > 0) {
-    while ($r = mysqli_fetch_assoc($result)) {
-        $daftarBarang[] = $r;
+$dataLaporan = null;
+$laporanDesc = $dummyDb['laporan'];
+usort($laporanDesc, fn($a, $b) => $b['idLaporan'] <=> $a['idLaporan']);
+foreach ($laporanDesc as $lap) {
+    if ($lap['jenis'] === 'Laporan Transaksi Pesanan') {
+        $dataLaporan = $lap;
+        break;
     }
 }
+
+if ($dataLaporan) {
+    $periodeAwal  = $dataLaporan['periodeAwal'];
+    $periodeAkhir = $dataLaporan['periodeAkhir'];
+    $infoLaporan  = "Berdasarkan Laporan (" . date('d M Y', strtotime($periodeAwal)) . " s/d " . date('d M Y', strtotime($periodeAkhir)) . ")";
+} else {
+    $periodeAwal  = date('Y-m-d', strtotime('-30 days'));
+    $periodeAkhir = date('Y-m-d');
+    $infoLaporan  = "Berdasarkan Transaksi 30 Hari Terakhir";
+}
+
+// AMBIL SEMUA DATA BARANG (DESC)
+$daftarBarang = $dummyDb['barang'];
+usort($daftarBarang, fn($a, $b) => $b['idBarang'] <=> $a['idBarang']);
 ?>
 
 <!DOCTYPE html>
@@ -93,13 +94,15 @@ if (mysqli_num_rows($result) > 0) {
     <div class="card shadow-sm border-0 border-top border-success border-4 mb-5">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h5 class="mb-0 text-success fw-bold">Data Persediaan & Analisis Rumus ROP</h5>
+            <?php if ($_SESSION['role'] == 'Staf Gudang') { ?>
+                <button class="btn btn-success btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalTambahBarang">
+                    <i class="bi bi-plus-circle me-1"></i> Tambah Barang
+                </button>
+            <?php } ?>
         </div>
         
         <div class="card-body">
             
-            <!-- ========================================== -->
-            <!-- INFO RUMUS ROP & SAFETY STOCK YANG BARU -->
-            <!-- ========================================== -->
             <div class="alert alert-secondary border-0 mb-4 shadow-sm">
                 <h6 class="fw-bold mb-2 text-dark"><i class="bi bi-journal-text me-2"></i>Rumus SCM yang Digunakan Sistem:</h6>
                 <ul class="mb-0 small text-dark">
@@ -108,16 +111,14 @@ if (mysqli_num_rows($result) > 0) {
                     <li><em class="text-danger">*Sesuai dengan cetak laporan, Lead Time (LT) dikunci 2 hari pada perhitungan ini.</em></li>
                 </ul>
             </div>
-            <!-- ========================================== -->
 
-            <!-- DROPDOWN BOX UNTUK FILTER BARANG -->
             <div class="row mb-4">
                 <div class="col-md-5">
                     <label class="form-label fw-bold text-success"><i class="bi bi-funnel-fill"></i> Cek Analisis Spesifik per Barang:</label>
                     <select id="filterBarang" class="form-select form-select-lg shadow-sm border-success fw-bold text-dark">
                         <option value="ALL" selected>-- Tampilkan Semua Barang --</option>
                         <?php foreach ($daftarBarang as $brg) { ?>
-                            <option value="<?= $brg['idBarang']; ?>">BRG-<?= $brg['idBarang']; ?> : <?= $brg['namaBarang']; ?></option>
+                            <option value="<?= $brg['idBarang']; ?>">BRG-<?= $brg['idBarang']; ?> : <?= htmlspecialchars($brg['namaBarang']); ?></option>
                         <?php } ?>
                     </select>
                     <small class="text-muted mt-1 d-block">*Pilih barang pada dropdown di atas untuk fokus melihat nilai ROP & Safety Stock 1 barang saja.</small>
@@ -138,66 +139,59 @@ if (mysqli_num_rows($result) > 0) {
                     </thead>
                     <tbody>
                         <?php 
+                        $ropUpdated = false;
                         if (!empty($daftarBarang)) {
                             foreach ($daftarBarang as $row) { 
                                 $idBarang  = $row['idBarang'];
                                 $stokFisik = $row['stok'];
                                 $satuan    = $row['satuan'];
                                 
-                                // AMBIL TRANSAKSI
-                                $qTotal = mysqli_query($koneksi, "SELECT SUM(Jumlah) as total_terjual, COUNT(*) as jumlah_pesanan FROM pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
-                                $dataLap = mysqli_fetch_assoc($qTotal);
-                                
-                                $total_terjual = $dataLap['total_terjual'] ?? 0;
-                                $jumlah_pesanan = $dataLap['jumlah_pesanan'] ?? 0;
-
-                                $qMax = mysqli_query($koneksi, "SELECT MAX(Jumlah) as maks_pesanan FROM pesanan WHERE idBarang = '$idBarang' AND Tanggal BETWEEN '$periodeAwal' AND '$periodeAkhir'");
-                                $max_terjual = mysqli_fetch_assoc($qMax)['maks_pesanan'] ?? 0;
-
-                                // Hitung Rata-Rata
-                                if ($jumlah_pesanan > 0) {
-                                    $rata_rata_laporan = round($total_terjual / $jumlah_pesanan, 2);
-                                } else {
-                                    $rata_rata_laporan = 0;
+                                $total_terjual  = 0;
+                                $jumlah_pesanan = 0;
+                                $max_terjual    = 0;
+                                foreach ($dummyDb['pesanan'] as $psn) {
+                                    if ($psn['idBarang'] == $idBarang && $psn['Tanggal'] >= $periodeAwal && $psn['Tanggal'] <= $periodeAkhir) {
+                                        $total_terjual += $psn['Jumlah'];
+                                        $jumlah_pesanan++;
+                                        if ($psn['Jumlah'] > $max_terjual) {
+                                            $max_terjual = $psn['Jumlah'];
+                                        }
+                                    }
                                 }
 
-                                $avg_sale = $jumlah_pesanan > 0 ? $rata_rata_laporan : $row['penjualan_rata'];
-                                $max_sale = $max_terjual > 0 ? $max_terjual : $row['penjualan_maks'];
+                                $rata_rata_laporan = $jumlah_pesanan > 0 ? round($total_terjual / $jumlah_pesanan, 2) : 0;
+                                $avg_sale   = $jumlah_pesanan > 0 ? $rata_rata_laporan : $row['penjualan_rata'];
+                                $max_sale   = $max_terjual > 0 ? $max_terjual : $row['penjualan_maks'];
                                 $label_data = $jumlah_pesanan > 0 ? "<span class='badge bg-info mt-1'>Data Laporan</span>" : "<span class='badge bg-secondary mt-1'>Data Awal</span>";
 
-                                // ==========================================
-                                // PERHITUNGAN BARU SESUAI LAPORAN (LT = 2)
-                                // ==========================================
-                                $lt = 2; // Lead Time 2 hari
-                                
-                                // 1. SS = (Max - Avg) * LT
+                                $lt = 2;
                                 $safety_stock = ($max_sale - $avg_sale) * $lt;
-                                $safety_stock = $safety_stock < 0 ? 0 : round($safety_stock, 2); 
-                                
-                                // 2. ROP = (Avg * LT) + SS
+                                $safety_stock = $safety_stock < 0 ? 0 : round($safety_stock, 2);
                                 $kebutuhan_normal = $avg_sale * $lt;
                                 $rop = round($kebutuhan_normal + $safety_stock, 2);
-                                
-                                // 3. REKOMENDASI PO (SESUAI DENGAN FORM MARKETING)
-                                // Rumus: (ROP + SS) - Stok Fisik
+
                                 $target_maksimal_gudang = $rop + $safety_stock;
                                 $rekomendasi_pesan = ceil($target_maksimal_gudang - $stokFisik);
                                 if ($rekomendasi_pesan < 1) {
-                                    $rekomendasi_pesan = 1; // Minimal notif order 1 jika sudah kritis
+                                    $rekomendasi_pesan = 1;
                                 }
 
-                                // Update DB dengan ROP terbaru
-                                mysqli_query($koneksi, "UPDATE barang SET batas_rop = '$rop' WHERE idBarang = '$idBarang'");
+                                foreach ($dummyDb['barang'] as &$bRef) {
+                                    if ($bRef['idBarang'] == $idBarang && $bRef['batas_rop'] != $rop) {
+                                        $bRef['batas_rop'] = $rop;
+                                        $ropUpdated = true;
+                                    }
+                                }
+                                unset($bRef);
 
                                 $isRopTerlewati = ($stokFisik <= $rop);
-                                $warnaStok = $isRopTerlewati ? 'text-danger fw-bold fs-4' : 'text-success fw-bold fs-4';
+                                $warnaStok  = $isRopTerlewati ? 'text-danger fw-bold fs-4' : 'text-success fw-bold fs-4';
                                 $badgeClass = $isRopTerlewati ? 'bg-danger' : 'bg-success';
                                 $statusTeks = $isRopTerlewati ? '<i class="bi bi-exclamation-triangle-fill"></i> Kritis (Butuh PO)' : '<i class="bi bi-check-circle-fill"></i> Aman';
                                 
-                                // Merubah titik ke koma untuk tampilan
                                 $avg_sale_indo = str_replace('.', ',', $avg_sale);
-                                $ss_indo = str_replace('.', ',', $safety_stock);
-                                $rop_indo = str_replace('.', ',', $rop);
+                                $ss_indo       = str_replace('.', ',', $safety_stock);
+                                $rop_indo      = str_replace('.', ',', $rop);
                         ?>
                         <tr class="baris-barang" data-id="<?= $idBarang; ?>">
                             <td class="text-start">
@@ -210,13 +204,11 @@ if (mysqli_num_rows($result) > 0) {
                                 <div class="mb-1 text-dark fw-bold border-bottom pb-1"><i class="bi bi-calculator"></i> Data Transaksi</div>
                                 Jml Pesanan : <b><?= $jumlah_pesanan; ?></b> trx<br>
                                 Tot Terjual : <b><?= $total_terjual; ?></b><br>
-                                
                                 <?php if($jumlah_pesanan > 0) { ?>
                                     Rata-rata : <?= $total_terjual; ?> ÷ <?= $jumlah_pesanan; ?> = <b><?= $avg_sale_indo; ?></b><br>
                                 <?php } else { ?>
                                     Rata-rata : <b><?= $avg_sale_indo; ?></b> (Default)<br>
                                 <?php } ?>
-                                
                                 Max Jual : <b><?= $max_sale; ?></b><br>
                                 <?= $label_data; ?>
                             </td>
@@ -237,7 +229,7 @@ if (mysqli_num_rows($result) > 0) {
                             
                             <td class="bg-white" style="min-width: 150px;">
                                 <div class="d-flex flex-column align-items-center justify-content-center">
-                                    <span class="<?= $warnaStok; ?>"><?= $stokFisik; ?> <small class="fs-6 fw-normal text-muted"><?= $satuan; ?></small></span>
+                                    <span class="<?= $warnaStok; ?>"><?= $stokFisik; ?> <small class="fs-6 fw-normal text-muted"><?= htmlspecialchars($satuan); ?></small></span>
                                     <small class="text-secondary fw-bold mb-1">Batas ROP: <?= $rop_indo; ?></small>
                                     <span class="badge <?= $badgeClass; ?> p-2 mt-1 shadow-sm w-100"><?= $statusTeks; ?></span>
                                 </div>
@@ -247,7 +239,6 @@ if (mysqli_num_rows($result) > 0) {
                                 <?php if ($isRopTerlewati && $_SESSION['role'] == 'Staf Gudang') { ?>
                                     <form action="po.php" method="POST">
                                         <input type="hidden" name="idBarang" value="<?= $idBarang; ?>">
-                                        <!-- MENGIRIM JUMLAH REKOMENDASI YANG SUDAH DIKURANGI STOK FISIK -->
                                         <input type="hidden" name="rekomendasi_jumlah" value="<?= $rekomendasi_pesan; ?>">
                                         <button type="submit" name="ajukan_restock_otomatis" class="btn btn-sm btn-danger fw-bold shadow-sm" onclick="return confirm('Kirim notifikasi stok kritis ke Marketing sebesar <?= $rekomendasi_pesan; ?> unit?');">
                                             <i class="bi bi-bell-fill"></i> Notif Marketing
@@ -259,7 +250,10 @@ if (mysqli_num_rows($result) > 0) {
                             </td>
                         </tr>
                         <?php 
-                            } 
+                            }
+                            if ($ropUpdated) {
+                                scmbrom_db_save($dummyDb);
+                            }
                         } else {
                             echo "<tr><td colspan='5' class='text-center py-4'>Belum ada data barang di gudang.</td></tr>";
                         }
@@ -331,22 +325,16 @@ if (mysqli_num_rows($result) > 0) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script> 
-
-<!-- SCRIPT JAVASCRIPT UNTUK FUNGSI FILTER -->
 <script>
     document.getElementById('filterBarang').addEventListener('change', function() {
         let selectedId = this.value; 
         let barisTabel = document.querySelectorAll('.baris-barang'); 
         
         barisTabel.forEach(function(baris) {
-            if (selectedId === 'ALL') {
+            if (selectedId === 'ALL' || baris.getAttribute('data-id') === selectedId) {
                 baris.classList.remove('d-none');
             } else {
-                if (baris.getAttribute('data-id') === selectedId) {
-                    baris.classList.remove('d-none');
-                } else {
-                    baris.classList.add('d-none');
-                }
+                baris.classList.add('d-none');
             }
         });
     });

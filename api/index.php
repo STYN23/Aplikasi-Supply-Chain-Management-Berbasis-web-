@@ -64,4 +64,7 @@ if (!isset($routes[$routeKey])) {
 // Pastikan working directory mengarah ke root proyek agar path relatif (assets/, uploads/) konsisten
 chdir(dirname(__DIR__));
 
+// Inisialisasi sesi (dengan fallback signed cookie untuk Vercel serverless) & dummy store
+require_once __DIR__ . '/_app/koneksi.php';
+
 require __DIR__ . '/_app/' . $routes[$routeKey];

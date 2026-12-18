@@ -1,65 +1,64 @@
 <?php
-session_start();
-// Akses halaman tetap diizinkan untuk Keuangan & Manajer (agar manajer bisa memantau)
+require_once __DIR__ . '/koneksi.php';
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'Staf Keuangan' && $_SESSION['role'] != 'Manajer')) {
     echo "<script>alert('Akses Ditolak! Khusus Staf Keuangan & Manajer.'); window.location='index.php';</script>";
     exit;
 }
 
-require __DIR__ . '/koneksi.php';
-$nama_user = $_SESSION['nama'] ?? 'Pengguna';
 $role_user = $_SESSION['role'];
 
-// PROSES UPLOAD BUKTI PEMBAYARAN
+// PROSES UPLOAD BUKTI PEMBAYARAN (MODE DUMMY)
 if (isset($_POST['upload_bukti'])) {
-    // Validasi Keamanan Ekstra: Pastikan yang submit benar-benar Staf Keuangan
     if ($_SESSION['role'] != 'Staf Keuangan') {
         echo "<script>alert('Aksi Ditolak! Hanya Staf Keuangan yang memiliki wewenang mengupload bukti pembayaran.'); window.location='pembayaran.php';</script>";
         exit;
     }
 
-    $idPO = $_POST['idPO'];
-    
-    // Proses File Gambar/PDF
-    $nama_file = $_FILES['bukti_bayar']['name'];
-    $tmp_file = $_FILES['bukti_bayar']['tmp_name'];
-    
-    // Gunakan folder uploads lokal jika writable, fallback ke /tmp saat di Vercel serverless
-    $dir_uploads = "uploads/";
-    if (!is_dir($dir_uploads) && is_writable('.')) {
-        mkdir($dir_uploads, 0777, true);
-    }
-    if (!is_writable($dir_uploads)) {
-        $dir_uploads = rtrim(sys_get_temp_dir(), '/\\') . '/uploads/';
-        if (!is_dir($dir_uploads)) {
-            mkdir($dir_uploads, 0777, true);
+    $idPO      = (int) ($_POST['idPO'] ?? 0);
+    $nama_file = $_FILES['bukti_bayar']['name'] ?? 'bukti.png';
+    $tmp_file  = $_FILES['bukti_bayar']['tmp_name'] ?? '';
+    $ext       = strtolower(pathinfo($nama_file, PATHINFO_EXTENSION));
+    $nama_file_baru = "BUKTI_PO_" . $idPO . "_" . time() . "." . $ext;
+
+    $savedRef = null;
+    if ($tmp_file && is_uploaded_file($tmp_file)) {
+        if (is_dir('uploads') && is_writable('uploads') && @move_uploaded_file($tmp_file, 'uploads/' . $nama_file_baru)) {
+            $savedRef = $nama_file_baru;
+        } else {
+            // Di Vercel serverless filesystem read-only, simpan sebagai data URI agar tetap bisa dipreview
+            $mime = @mime_content_type($tmp_file) ?: 'application/octet-stream';
+            $raw  = @file_get_contents($tmp_file);
+            if ($raw !== false && strlen($raw) <= 500000) {
+                $savedRef = 'data:' . $mime . ';base64,' . base64_encode($raw);
+            } else {
+                $savedRef = 'BUKTI_PO_10_1785127139.png';
+            }
         }
     }
-    
-    // Ubah nama file agar unik dan tidak tertimpa
-    $ext = pathinfo($nama_file, PATHINFO_EXTENSION); 
-    $nama_file_baru = "BUKTI_PO_" . $idPO . "_" . time() . "." . $ext;
-    
-    $folder_tujuan = $dir_uploads . $nama_file_baru;
-    
-    // Pindahkan file ke folder uploads
-    if (move_uploaded_file($tmp_file, $folder_tujuan)) {
-        // Update status PO menjadi 'Dibayar Lunas' dan simpan nama file bukti bayar
-        $queryUpdate = "UPDATE purchaseorder SET status_po = 'Dibayar Lunas', status = 'Dibayar Lunas', bukti_bayar = '$nama_file_baru' WHERE idPO = '$idPO'";
-        
-        if (mysqli_query($koneksi, $queryUpdate)) {
+
+    if ($savedRef) {
+        foreach ($dummyDb['purchaseorder'] as &$po) {
+            if ((int) $po['idPO'] === $idPO) {
+                $po['status_po']   = 'Dibayar Lunas';
+                $po['status']      = 'Dibayar Lunas';
+                $po['bukti_bayar'] = $savedRef;
+            }
+        }
+        unset($po);
+
+        if (scmbrom_db_save($dummyDb)) {
             echo "<script>alert('Invoice berhasil diupload! Informasi telah diteruskan ke Staf Gudang untuk penerimaan barang.'); window.location='pembayaran.php';</script>";
         } else {
-            echo "<script>alert('Gagal mengupdate database.');</script>";
+            echo "<script>alert('Gagal menyimpan perubahan.');</script>";
         }
     } else {
         echo "<script>alert('Gagal mengupload file bukti pembayaran.');</script>";
     }
 }
 
-// Mengambil data PO 
-$queryPO = "SELECT * FROM purchaseorder ORDER BY idPO DESC";
-$resultPO = mysqli_query($koneksi, $queryPO);
+$daftarPO = $dummyDb['purchaseorder'];
+usort($daftarPO, fn($a, $b) => $b['idPO'] <=> $a['idPO']);
 ?>
 
 <!DOCTYPE html>
@@ -78,7 +77,7 @@ $resultPO = mysqli_query($koneksi, $queryPO);
   <div class="container">
     <a class="navbar-brand fw-bold" href="index.php"><i class="bi bi-wallet2 me-2"></i>Modul Keuangan & Invoice</a>
     <div class="ms-auto d-flex align-items-center">
-        <span class="text-white me-3 small">Login sebagai: <strong><?= $role_user; ?></strong></span>
+        <span class="text-white me-3 small">Login sebagai: <strong><?= htmlspecialchars($role_user); ?></strong></span>
         <a href="index.php" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left"></i> Kembali</a>
     </div>
   </div>
@@ -104,19 +103,19 @@ $resultPO = mysqli_query($koneksi, $queryPO);
                     </thead>
                     <tbody>
                         <?php 
-                        if (mysqli_num_rows($resultPO) > 0) {
-                            while ($row = mysqli_fetch_assoc($resultPO)) { 
-                                // Cek status dari database
+                        if (count($daftarPO) > 0) {
+                            foreach ($daftarPO as $row) { 
                                 $status = $row['status_po'] ?? $row['status'] ?? 'Menunggu Pembayaran';
+                                $buktiHref = !empty($row['bukti_bayar'])
+                                    ? (str_starts_with($row['bukti_bayar'], 'data:') ? $row['bukti_bayar'] : 'uploads/' . $row['bukti_bayar'])
+                                    : '';
                         ?>
                         <tr>
                             <td class="fw-bold text-secondary">PO-<?= $row['idPO']; ?></td>
-                            <td><?= $row['tanggal'] ?? $row['tanggalPO'] ?? '-'; ?></td>
-                            <td><?= $row['supplier'] ?? $row['namaSupplier'] ?? 'Supplier A'; ?></td>
+                            <td><?= htmlspecialchars($row['tanggalPO'] ?? '-'); ?></td>
+                            <td><?= htmlspecialchars($row['namaSupplier'] ?? 'Supplier A'); ?></td>
                             
-                            <!-- BAGIAN STATUS & HASIL INVOICE -->
                             <td>
-                                <!-- Menampilkan Badge Status -->
                                 <?php if ($status == 'Dibayar Lunas') { ?>
                                     <span class="badge bg-primary p-2"><i class="bi bi-truck"></i> Lunas - Menunggu Gudang</span>
                                 <?php } elseif ($status == 'Selesai' || $status == 'Diterima Gudang') { ?>
@@ -125,31 +124,25 @@ $resultPO = mysqli_query($koneksi, $queryPO);
                                     <span class="badge bg-warning text-dark p-2"><i class="bi bi-hourglass-split"></i> Belum Dibayar</span>
                                 <?php } ?>
 
-                                <!-- Menampilkan Tombol Lihat Invoice jika sudah diupload -->
-                                <?php if (!empty($row['bukti_bayar'])) { ?>
+                                <?php if ($buktiHref !== '') { ?>
                                     <br>
-                                    <a href="uploads/<?= $row['bukti_bayar']; ?>" target="_blank" class="btn btn-sm btn-outline-info mt-2">
+                                    <a href="<?= htmlspecialchars($buktiHref); ?>" target="_blank" class="btn btn-sm btn-outline-info mt-2">
                                         <i class="bi bi-file-earmark-text"></i> Lihat Bukti
                                     </a>
                                 <?php } ?>
                             </td>
 
-                            <!-- BAGIAN AKSI KEUANGAN -->
                             <td>
                                 <?php if ($status == 'Selesai' || $status == 'Diterima Gudang') { ?>
                                     <span class="text-success fw-bold small"><i class="bi bi-patch-check-fill"></i> Transaksi Tuntas</span>
                                 <?php } elseif ($status == 'Dibayar Lunas') { ?>
                                     <span class="text-primary fw-bold small"><i class="bi bi-box-seam"></i> Menunggu Gudang</span>
                                 <?php } else { ?>
-                                    
-                                    <!-- Logika Pembatasan Hak Akses Tombol Upload -->
                                     <?php if ($_SESSION['role'] == 'Staf Keuangan') { ?>
-                                        <!-- Tombol Buka Modal Upload (Hanya untuk Staf Keuangan) -->
                                         <button class="btn btn-sm btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#modalBayar<?= $row['idPO']; ?>">
                                             <i class="bi bi-cloud-upload"></i> Upload Invoice
                                         </button>
 
-                                        <!-- Modal Upload Invoice -->
                                         <div class="modal fade text-start" id="modalBayar<?= $row['idPO']; ?>" tabindex="-1">
                                           <div class="modal-dialog">
                                             <div class="modal-content">
@@ -177,12 +170,9 @@ $resultPO = mysqli_query($koneksi, $queryPO);
                                             </div>
                                           </div>
                                         </div>
-                                        <!-- End Modal -->
                                     <?php } else { ?>
-                                        <!-- Tampilan untuk Manajer yang memantau -->
                                         <span class="text-muted small"><i class="bi bi-hourglass"></i> Menunggu Aksi Keuangan</span>
                                     <?php } ?>
-
                                 <?php } ?>
                             </td>
                         </tr>
